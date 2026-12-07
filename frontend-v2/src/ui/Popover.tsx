@@ -281,12 +281,3 @@ export function PopoverItem({
 export function PopoverDivider() {
   return <div role="separator" className="mx-1 my-1 h-px bg-line" />;
 }
-
-/** 浮层内分组小标题 */
-export function PopoverLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="px-3 pt-1.5 pb-1 text-[10.5px] font-medium tracking-[0.14em] text-ink-muted select-none">
-      {children}
-    </p>
-  );
-}

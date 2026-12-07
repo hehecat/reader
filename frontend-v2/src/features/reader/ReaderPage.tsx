@@ -377,6 +377,19 @@ export default function ReaderPage() {
     chapterRatio: 0,
     paraIndex: 0,
   });
+  const handleProgressChange = React.useCallback((next: PageProgressInfo) => {
+    setProgressInfo((prev) => {
+      if (
+        prev.page === next.page &&
+        prev.totalPages === next.totalPages &&
+        prev.paraIndex === next.paraIndex &&
+        Math.round(prev.chapterRatio * 500) === Math.round(next.chapterRatio * 500)
+      ) {
+        return prev;
+      }
+      return next;
+    });
+  }, []);
   const [hudOpen, setHudOpen] = React.useState(false);
   const [workbenchOpen, setWorkbenchOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
@@ -1377,7 +1390,7 @@ export default function ReaderPage() {
           gesturesDisabled={anyOverlayOpen}
           autoScrollActive={autoScrollActive}
           onStopAutoScroll={() => setAutoScrollActive(false)}
-          onProgressChange={setProgressInfo}
+          onProgressChange={handleProgressChange}
           onToggleHud={handleToggleHud}
           onPrevChapter={handlePrevChapter}
           onNextChapter={handleNextChapter}
@@ -1398,7 +1411,7 @@ export default function ReaderPage() {
           ttsParaIndex={ttsActive ? ttsParaIndex : null}
           gesturesDisabled={anyOverlayOpen}
           panelOpen={hudOpen || workbenchOpen}
-          onProgressChange={setProgressInfo}
+          onProgressChange={handleProgressChange}
           onToggleHud={handleToggleHud}
           onPrevChapter={handlePrevChapter}
           onNextChapter={handleNextChapter}

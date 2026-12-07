@@ -107,28 +107,53 @@ export function ScrollCanvas({
   const virtuosoRef = React.useRef<VirtuosoHandle>(null);
   const lastJumpNonceRef = React.useRef(-1);
   const lastParaRef = React.useRef(0);
+  const lastReportedRef = React.useRef<{ paraIndex: number; ratioKey: number }>({
+    paraIndex: -1,
+    ratioKey: -1,
+  });
+  const scrollRafRef = React.useRef<number | null>(null);
 
-  const reportScrollMetrics = React.useCallback(() => {
+  const reportScrollMetricsNow = React.useCallback(() => {
     const el = scrollerRef.current;
     if (!el) return;
     const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
-    const ratio = el.scrollHeight <= el.clientHeight + 2 ? 1 : Math.min(1, Math.max(0, el.scrollTop / maxScroll));
+    const ratio =
+      el.scrollHeight <= el.clientHeight + 2
+        ? 1
+        : Math.min(1, Math.max(0, el.scrollTop / maxScroll));
 
     let paraIndex = lastParaRef.current;
     if (!useVirtual) {
       const containerTop = el.getBoundingClientRect().top + 80;
       const paraEls = el.querySelectorAll<HTMLElement>("[data-para-index]");
-      for (const p of paraEls) {
-        if (p.getBoundingClientRect().bottom >= containerTop) {
-          const idx = Number(p.getAttribute("data-para-index"));
-          if (Number.isFinite(idx)) {
-            paraIndex = idx;
-            break;
-          }
+      // Binary search first paragraph with bottom >= containerTop in O(log N) layout reads
+      let lo = 0;
+      let hi = paraEls.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (paraEls[mid]!.getBoundingClientRect().bottom < containerTop) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      if (lo < paraEls.length) {
+        const idx = Number(paraEls[lo]!.getAttribute("data-para-index"));
+        if (Number.isFinite(idx)) {
+          paraIndex = idx;
         }
       }
       lastParaRef.current = paraIndex;
     }
+
+    const ratioKey = Math.round(ratio * 500);
+    if (
+      lastReportedRef.current.paraIndex === paraIndex &&
+      lastReportedRef.current.ratioKey === ratioKey
+    ) {
+      return;
+    }
+    lastReportedRef.current = { paraIndex, ratioKey };
 
     onProgressChange({
       page: 0,
@@ -137,6 +162,23 @@ export function ScrollCanvas({
       paraIndex,
     });
   }, [onProgressChange, useVirtual]);
+
+  const reportScrollMetrics = React.useCallback(() => {
+    if (scrollRafRef.current !== null) return;
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      reportScrollMetricsNow();
+    });
+  }, [reportScrollMetricsNow]);
+
+  React.useEffect(() => {
+    return () => {
+      if (scrollRafRef.current !== null) {
+        window.cancelAnimationFrame(scrollRafRef.current);
+        scrollRafRef.current = null;
+      }
+    };
+  }, []);
 
   // Apply jump signal (chapter start, end, bookmark, note, cross-device sync)
   React.useEffect(() => {

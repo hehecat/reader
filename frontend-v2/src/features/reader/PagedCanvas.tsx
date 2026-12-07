@@ -213,6 +213,150 @@ function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
+interface ChapterTrackBodyProps {
+  chapterTitle: string;
+  chapterIndex: number;
+  totalChapters: number;
+  parsed: ParsedChapter;
+  notesByPara: Map<number, ReadingNote[]>;
+  fontSize: number;
+  paragraphGap: number;
+  indentParagraph: boolean;
+  ttsActive: boolean;
+  ttsParaIndex: number | null;
+  hasPrevChapter: boolean;
+  hasNextChapter: boolean;
+  nextChapterTitle?: string | null;
+  onPrevChapter: (align?: "start" | "end") => void;
+  onNextChapter: () => void;
+  onParagraphClickForTts?: (paraIndex: number) => void;
+  onImageLoad: () => void;
+  endSentinelRef: React.RefObject<HTMLDivElement | null>;
+}
+
+/** Memoized chapter DOM so page turns and edge-hover cursor updates skip re-rendering all paragraphs */
+const ChapterTrackBody = React.memo(function ChapterTrackBody({
+  chapterTitle,
+  chapterIndex,
+  totalChapters,
+  parsed,
+  notesByPara,
+  fontSize,
+  paragraphGap,
+  indentParagraph,
+  ttsActive,
+  ttsParaIndex,
+  hasPrevChapter,
+  hasNextChapter,
+  nextChapterTitle,
+  onPrevChapter,
+  onNextChapter,
+  onParagraphClickForTts,
+  onImageLoad,
+  endSentinelRef,
+}: ChapterTrackBodyProps) {
+  return (
+    <>
+      {/* Chapter Opening Header */}
+      <header
+        style={{
+          breakInside: "avoid",
+          marginBottom: `${Math.max(1.1, paragraphGap * 1.35)}em`,
+        }}
+        className="pt-1 pb-2"
+      >
+        <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted uppercase">
+          第 {chapterIndex + 1} 章{totalChapters > 0 ? ` / ${totalChapters}` : ""}
+        </p>
+        <h1
+          style={{ fontSize: `${Math.round(fontSize * 1.28)}px` }}
+          className="mt-1.5 font-serif leading-snug font-semibold tracking-tight text-ink text-balance"
+        >
+          {chapterTitle || `第 ${chapterIndex + 1} 章`}
+        </h1>
+        <span aria-hidden className="mt-3 block h-[2px] w-7 rounded-full bg-accent/55" />
+      </header>
+
+      {/* Body Content */}
+      {parsed.kind === "html" && parsed.htmlBlocks ? (
+        parsed.htmlBlocks.map((html, idx) => {
+          const isTtsCurrent = ttsActive && ttsParaIndex === idx;
+          return (
+            <div
+              key={idx}
+              data-para-index={idx}
+              onClick={
+                ttsActive && onParagraphClickForTts
+                  ? (e) => {
+                      e.stopPropagation();
+                      onParagraphClickForTts(idx);
+                    }
+                  : undefined
+              }
+              style={{
+                marginBottom: `${paragraphGap}em`,
+                textIndent: indentParagraph && !html.includes("<img") ? "2em" : undefined,
+              }}
+              className={cn(
+                "reader-html-block break-words transition-colors duration-200",
+                isTtsCurrent &&
+                  "rounded-lg bg-accent-soft/75 px-2 py-1 ring-1 ring-accent/25",
+                ttsActive && "cursor-pointer",
+              )}
+              dangerouslySetInnerHTML={{ __html: html }}
+              onLoadCapture={onImageLoad}
+            />
+          );
+        })
+      ) : (
+        parsed.paragraphs.map((para, idx) => {
+          const isTtsCurrent = ttsActive && ttsParaIndex === idx;
+          const paraNotes = notesByPara.get(idx);
+          return (
+            <p
+              key={idx}
+              data-para-index={idx}
+              onClick={
+                ttsActive && onParagraphClickForTts
+                  ? (e) => {
+                      e.stopPropagation();
+                      onParagraphClickForTts(idx);
+                    }
+                  : undefined
+              }
+              style={{
+                marginBottom: `${paragraphGap}em`,
+                textIndent: indentParagraph ? "2em" : undefined,
+              }}
+              className={cn(
+                "break-words transition-colors duration-200",
+                isTtsCurrent &&
+                  "-mx-1.5 rounded-lg bg-accent-soft/75 px-1.5 py-0.5 ring-1 ring-accent/25",
+                ttsActive && "cursor-pointer",
+              )}
+            >
+              {renderHighlightedText(para, paraNotes)}
+            </p>
+          );
+        })
+      )}
+
+      {/* Chapter-End Colophon */}
+      <ChapterEndColophon
+        compact
+        hasPrev={hasPrevChapter}
+        hasNext={hasNextChapter}
+        nextChapterTitle={nextChapterTitle}
+        onPrevChapter={() => onPrevChapter("start")}
+        onNextChapter={onNextChapter}
+      />
+
+      {/* End-of-flow pagination sentinel */}
+      <div ref={endSentinelRef} aria-hidden className="h-px w-px opacity-0" />
+    </>
+  );
+});
+
 export function PagedCanvas({
   chapterTitle,
   chapterIndex,
@@ -502,15 +646,25 @@ export function PagedCanvas({
       const pageStartX = page * metrics.stepPx;
       const pageEndX = pageStartX + metrics.viewportWidth;
       const paraEls = track.querySelectorAll<HTMLElement>("[data-para-index]");
-      for (const el of paraEls) {
+      // Binary search first paragraph intersecting [pageStartX, pageEndX] in O(log N) layout reads
+      let lo = 0;
+      let hi = paraEls.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        const rect = paraEls[mid]!.getBoundingClientRect();
+        if (rect.right - trackRect.left <= pageStartX + 4) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      if (lo < paraEls.length) {
+        const el = paraEls[lo]!;
         const rect = el.getBoundingClientRect();
-        const relLeft = rect.left - trackRect.left;
-        const relRight = rect.right - trackRect.left;
-        if (relRight > pageStartX + 4 && relLeft < pageEndX - 4) {
+        if (rect.left - trackRect.left < pageEndX - 4) {
           const idx = Number(el.getAttribute("data-para-index"));
           if (Number.isFinite(idx)) {
             visiblePara = idx;
-            break;
           }
         }
       }
@@ -1012,10 +1166,42 @@ export function PagedCanvas({
     justDragged: false,
   });
 
-  const isInMousePeelZone = (clientX: number, clientY: number): boolean => {
+  // Cached bookSheet bounding rect so hover/drag pointermove frames do ZERO getBoundingClientRect() layout reads
+  const sheetRectRef = React.useRef<{ left: number; top: number; width: number; height: number } | null>(null);
+  const refreshSheetRect = React.useCallback(() => {
     const sheet = bookSheetRef.current;
-    if (!sheet) return false;
-    const rect = sheet.getBoundingClientRect();
+    if (!sheet) return null;
+    const r = sheet.getBoundingClientRect();
+    const cached = { left: r.left, top: r.top, width: r.width, height: r.height };
+    sheetRectRef.current = cached;
+    return cached;
+  }, []);
+
+  React.useEffect(() => {
+    refreshSheetRect();
+  }, [stageSize.w, stageSize.h, metrics.sheetW, metrics.sheetH, refreshSheetRect]);
+
+  const handleImageLoad = React.useCallback(() => {
+    setLayoutVersion((v) => v + 1);
+  }, []);
+
+  // If browser window blurs mid-drag, settle curl back so overlay never sticks
+  React.useEffect(() => {
+    const onBlur = () => {
+      if (dragRef.current.active) {
+        dragRef.current.active = false;
+        if (curlSessionRef.current) {
+          settleCurlSession(false);
+        }
+      }
+    };
+    window.addEventListener("blur", onBlur);
+    return () => window.removeEventListener("blur", onBlur);
+  }, [settleCurlSession]);
+
+  const isInMousePeelZone = (clientX: number, clientY: number): boolean => {
+    const rect = sheetRectRef.current ?? refreshSheetRect();
+    if (!rect) return false;
     const relX = (clientX - rect.left) / Math.max(1, rect.width);
     const relY = (clientY - rect.top) / Math.max(1, rect.height);
     return relX <= 0.35 || relX >= 0.65 || relY <= 0.14 || relY >= 0.85;
@@ -1033,9 +1219,8 @@ export function PagedCanvas({
     const target = e.target as HTMLElement | null;
     if (target?.closest("button, a, input, textarea, [data-no-tap]")) return;
 
-    const sheet = bookSheetRef.current;
-    if (!sheet) return;
-    const rect = sheet.getBoundingClientRect();
+    const rect = refreshSheetRect();
+    if (!rect) return;
     const localX = e.clientX - rect.left;
     const localY = e.clientY - rect.top;
 
@@ -1073,9 +1258,8 @@ export function PagedCanvas({
     const st = dragRef.current;
     if (!st.active || e.pointerId !== st.pointerId || !st.canDragPeel) return;
 
-    const sheet = bookSheetRef.current;
-    if (!sheet) return;
-    const rect = sheet.getBoundingClientRect();
+    const rect = sheetRectRef.current ?? refreshSheetRect();
+    if (!rect) return;
     const curLocalX = e.clientX - rect.left;
     const curLocalY = e.clientY - rect.top;
     const dx = e.clientX - st.startClientX;
@@ -1313,102 +1497,26 @@ export function PagedCanvas({
                 }}
                 className="box-content text-justify tracking-[0.015em] text-ink antialiased"
               >
-                {/* Chapter Opening Header */}
-                <header
-                  style={{
-                    breakInside: "avoid",
-                    marginBottom: `${Math.max(1.1, paragraphGap * 1.35)}em`,
-                  }}
-                  className="pt-1 pb-2"
-                >
-                  <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted uppercase">
-                    第 {chapterIndex + 1} 章{totalChapters > 0 ? ` / ${totalChapters}` : ""}
-                  </p>
-                  <h1
-                    style={{ fontSize: `${Math.round(fontSize * 1.28)}px` }}
-                    className="mt-1.5 font-serif leading-snug font-semibold tracking-tight text-ink text-balance"
-                  >
-                    {chapterTitle || `第 ${chapterIndex + 1} 章`}
-                  </h1>
-                  <span aria-hidden className="mt-3 block h-[2px] w-7 rounded-full bg-accent/55" />
-                </header>
-
-                {/* Body Content */}
-                {parsed.kind === "html" && parsed.htmlBlocks ? (
-                  parsed.htmlBlocks.map((html, idx) => {
-                    const isTtsCurrent = ttsActive && ttsParaIndex === idx;
-                    return (
-                      <div
-                        key={idx}
-                        data-para-index={idx}
-                        onClick={
-                          ttsActive && onParagraphClickForTts
-                            ? (e) => {
-                                e.stopPropagation();
-                                onParagraphClickForTts(idx);
-                              }
-                            : undefined
-                        }
-                        style={{
-                          marginBottom: `${paragraphGap}em`,
-                          textIndent: indentParagraph && !html.includes("<img") ? "2em" : undefined,
-                        }}
-                        className={cn(
-                          "reader-html-block break-words transition-colors duration-200",
-                          isTtsCurrent &&
-                            "rounded-lg bg-accent-soft/75 px-2 py-1 ring-1 ring-accent/25",
-                          ttsActive && "cursor-pointer",
-                        )}
-                        dangerouslySetInnerHTML={{ __html: html }}
-                        onLoadCapture={() => setLayoutVersion((v) => v + 1)}
-                      />
-                    );
-                  })
-                ) : (
-                  parsed.paragraphs.map((para, idx) => {
-                    const isTtsCurrent = ttsActive && ttsParaIndex === idx;
-                    const paraNotes = notesByPara.get(idx);
-                    return (
-                      <p
-                        key={idx}
-                        data-para-index={idx}
-                        onClick={
-                          ttsActive && onParagraphClickForTts
-                            ? (e) => {
-                                e.stopPropagation();
-                                onParagraphClickForTts(idx);
-                              }
-                            : undefined
-                        }
-                        style={{
-                          marginBottom: `${paragraphGap}em`,
-                          textIndent: indentParagraph ? "2em" : undefined,
-                        }}
-                        className={cn(
-                          "break-words transition-colors duration-200",
-                          isTtsCurrent &&
-                            "-mx-1.5 rounded-lg bg-accent-soft/75 px-1.5 py-0.5 ring-1 ring-accent/25",
-                          ttsActive && "cursor-pointer",
-                        )}
-                      >
-                        {renderHighlightedText(para, paraNotes)}
-                      </p>
-                    );
-                  })
-                )}
-
-                {/* Chapter-End Colophon */}
-                <ChapterEndColophon
-                  compact
-                  hasPrev={hasPrevChapter}
-                  hasNext={hasNextChapter}
+                <ChapterTrackBody
+                  chapterTitle={chapterTitle}
+                  chapterIndex={chapterIndex}
+                  totalChapters={totalChapters}
+                  parsed={parsed}
+                  notesByPara={notesByPara}
+                  fontSize={fontSize}
+                  paragraphGap={paragraphGap}
+                  indentParagraph={indentParagraph}
+                  ttsActive={ttsActive}
+                  ttsParaIndex={ttsParaIndex}
+                  hasPrevChapter={hasPrevChapter}
+                  hasNextChapter={hasNextChapter}
                   nextChapterTitle={nextChapterTitle}
-                  onPrevChapter={() => onPrevChapter("start")}
+                  onPrevChapter={onPrevChapter}
                   onNextChapter={onNextChapter}
+                  onParagraphClickForTts={onParagraphClickForTts}
+                  onImageLoad={handleImageLoad}
+                  endSentinelRef={endSentinelRef}
                 />
-
-                {/* End-of-flow pagination sentinel */}
-                <div ref={endSentinelRef} aria-hidden className="h-px w-px opacity-0" />
               </div>
             </div>
           </div>
