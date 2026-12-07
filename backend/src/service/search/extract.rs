@@ -96,7 +96,7 @@ pub(crate) fn analyze_book_list_for_explore(
 }
 
 /// 解析书单（对齐 legacy BookList.analyzeBookList v1：无 JS/无变量）
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)] // 抓取/OPDS 内部管线参数，拆结构体会让调用点更长，暂不拆
 pub(super) fn analyze_book_list(
     ns: &str,
@@ -376,13 +376,7 @@ fn css_items(rule: &str, body: &str) -> Vec<String> {
     crate::parser::css_chain::css_chain(rule, body)
 }
 
-/// URL 型字段规则（legado isUrl 语义）：展开内嵌后若是路径/URL 直接拼接，否则走规则解析
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-fn field_url(context: &str, rule: Option<&str>, default: &str, base: &str) -> String {
-    field_url_impl(context, rule, default, base, None)
-}
-
-/// [`field_url`] 带变量版本（@get 引用已存变量——搜索条目内跨字段贯通）
+/// URL 型字段规则（legado isUrl 语义），带变量版本（@get 引用已存变量——搜索条目内跨字段贯通）
 pub(crate) fn field_url_with_vars(
     context: &str,
     rule: Option<&str>,
@@ -427,13 +421,7 @@ fn field_url_impl(
     }
 }
 
-/// 展开 {{$.xxx}} 内嵌规则（legado：{{}} 内为 JSONPath/JS，v1 支持 JSONPath）
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-pub(crate) fn expand_embedded(rule: &str, context: &str) -> String {
-    expand_embedded_impl(rule, context, None)
-}
-
-/// [`expand_embedded`] 带变量版本：先替换 `@get:{key}`（legado makeUpRule）
+/// 展开 {{$.xxx}} 内嵌规则（先替换 `@get:{key}`，对齐 legado makeUpRule）
 pub(crate) fn expand_embedded_with_vars(rule: &str, context: &str, vars: &mut RuleVars) -> String {
     let resolved = resolve_get(rule, vars);
     expand_embedded_impl(&resolved, context, Some(vars))
@@ -485,17 +473,6 @@ fn expand_embedded_impl(rule: &str, context: &str, mut vars: Option<&mut RuleVar
 /// 字段规则应用（上下文为单本书元素 html；无书源桥接——每次 eval 独立空 bridge）
 pub(crate) fn field(context: &str, rule: Option<&str>, default: &str) -> String {
     field_impl(context, rule, default, None, None, false)
-}
-
-/// 字段规则应用（带书源桥接：搜索流程共享 ns bridge，java.* 可用）
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-pub(crate) fn field_with_bridge(
-    context: &str,
-    rule: Option<&str>,
-    default: &str,
-    bridge: Option<&JsBridge>,
-) -> String {
-    field_impl(context, rule, default, bridge, None, false)
 }
 
 /// [`field`] 带变量版本（@put/@get 条目级贯通）
@@ -683,26 +660,7 @@ fn collect_visible_text(el: scraper::ElementRef<'_>) -> String {
     s.trim().to_string()
 }
 
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-pub(crate) fn opt_field(context: &str, rule: Option<&str>) -> Option<String> {
-    opt_field_with_bridge(context, rule, None)
-}
-
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-pub(crate) fn opt_field_with_bridge(
-    context: &str,
-    rule: Option<&str>,
-    bridge: Option<&JsBridge>,
-) -> Option<String> {
-    let v = field_with_bridge(context, rule, "", bridge);
-    if v.is_empty() {
-        None
-    } else {
-        Some(v)
-    }
-}
-
-/// [`opt_field`] 带变量版本
+/// 可选字段规则（带变量版本）
 pub(crate) fn opt_field_with_vars(
     context: &str,
     rule: Option<&str>,

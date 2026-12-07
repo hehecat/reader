@@ -325,28 +325,6 @@ pub(super) fn apply_body_js(
     crate::parser::js::eval_js_with_bridge(js, &vars, bridge)
 }
 
-/// 并发率（legado concurrentRate）：纯数字 = 每次请求前 sleep 该毫秒；
-/// `n/window`（如 20/60000）→ 每次请求间隔 window/n 毫秒
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-pub(crate) fn concurrent_rate_sleep_ms(rate: Option<&str>) -> u64 {
-    let Some(rate) = rate else { return 0 };
-    let rate = rate.trim();
-    if rate.is_empty() {
-        return 0;
-    }
-    if let Ok(ms) = rate.parse::<u64>() {
-        return ms;
-    }
-    if let Some((count, window)) = rate.split_once('/') {
-        if let (Ok(c), Ok(w)) = (count.trim().parse::<u64>(), window.trim().parse::<u64>()) {
-            if let Some(r) = w.checked_div(c) {
-                return r;
-            }
-        }
-    }
-    0
-}
-
 /// A2 书源级共享限速（legado AnalyzeUrl concurrentRate 真实语义）：
 ///
 /// - `n/window`（如 20/60000）= 时间窗内最多 n 次请求——**按 (ns, 源) 共享滑动窗口**，

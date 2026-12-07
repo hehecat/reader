@@ -11,27 +11,20 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(test)]
+pub(crate) use engine::expand_url_js_templates;
 pub(crate) use engine::{
     build_request_url, concurrent_rate_acquire, is_data_uri, js_vars, split_url_suffix,
 };
 pub use engine::{build_search_url, search_one_source, to_absolute, UrlSuffix};
-#[allow(unused_imports)]
-pub(crate) use engine::{
-    concurrent_rate_acquire_raw, concurrent_rate_sleep_ms, expand_url_js_templates,
-};
 
 pub(crate) use extract::{
     analyze_book_list_for_explore, expand_embedded_with_vars, field, field_url_with_vars,
     field_with_vars, format_book_author, format_book_name, normalize_kind_list,
     opt_field_with_vars, single_search_book, strip_list_rule_prefix, word_count_format,
 };
-#[allow(unused_imports)]
-pub(crate) use extract::{
-    expand_embedded, field_with_bridge, field_with_bridge_vars, opt_field, opt_field_with_bridge,
-    opt_field_with_bridge_vars,
-};
 
-#[allow(unused_imports)]
+#[cfg(test)]
 pub(crate) use rank::normalize_search_text;
 pub(crate) use rank::{exact_match, filter_exact};
 

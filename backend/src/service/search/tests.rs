@@ -866,15 +866,6 @@ fn test_url_without_suffix_unchanged() {
     assert!(suffix.js.is_none() && suffix.body_js.is_none());
 }
 
-#[test]
-fn test_concurrent_rate_sleep_ms() {
-    assert_eq!(concurrent_rate_sleep_ms(Some("1000")), 1000);
-    assert_eq!(concurrent_rate_sleep_ms(Some("20/60000")), 3000);
-    assert_eq!(concurrent_rate_sleep_ms(Some(" 500 ")), 500);
-    assert_eq!(concurrent_rate_sleep_ms(Some("abc")), 0);
-    assert_eq!(concurrent_rate_sleep_ms(None), 0);
-}
-
 /// A2：共享滑窗——10 协程抢 3/300ms 窗口，总耗时 ≥ (10/3-1)*300ms 且窗口内不超发
 #[tokio::test(flavor = "multi_thread")]
 async fn test_concurrent_rate_window_shared() {

@@ -9,8 +9,7 @@ use std::time::{Duration, Instant};
 
 use super::cookies::session_for;
 use super::ssrf::{
-    validate_public_target, validate_redirect_target, validate_source_redirect_target,
-    validate_source_target,
+    validate_public_target, validate_source_redirect_target, validate_source_target,
 };
 
 /// 默认移动端 UA（书源抓取 / 健康探测 / 全局池化客户端共用）
@@ -379,17 +378,6 @@ fn build_http_client(
     builder
         .build()
         .map_err(|e| anyhow!("构建 HTTP client 失败: {e}"))
-}
-
-/// SSRF 校验重定向策略（fetch 与代理共享 Client 共用；逐跳校验跳转目标防 302 回内网）
-#[allow(dead_code)] // TODO(审阅): 当前无调用方，待确认是接线还是删除
-fn ssrf_redirect_policy() -> reqwest::redirect::Policy {
-    reqwest::redirect::Policy::custom(|attempt| {
-        match validate_redirect_target(attempt.url().as_str()) {
-            Ok(()) => attempt.follow(),
-            Err(e) => attempt.error(e),
-        }
-    })
 }
 
 /// 书源抓取专用重定向策略（逐跳校验，只受 `SOURCE_ALLOW_PRIVATE` 控制）
