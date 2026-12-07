@@ -90,6 +90,103 @@ fn scope_matches(scope: Option<&str>, book_name: Option<&str>, source_url: Optio
     }
 }
 
+enum CompiledStep {
+    Plain {
+        find: String,
+        replace: String,
+    },
+    Regex {
+        re: crate::util::regex::Regex,
+        replace: String,
+    },
+}
+
+/// 针对单本书与目标（正文或标题）预过滤、预编译后的净化管线。
+/// 在批量净化整本目录（数百至数千章标题）时，避免逐条重复做作用域匹配与正则缓存查询。
+pub struct CompiledPurifier {
+    steps: Vec<CompiledStep>,
+}
+
+impl CompiledPurifier {
+    pub fn new(
+        rules: &[ReplaceRule],
+        target: PurifyTarget,
+        book_name: Option<&str>,
+        source_url: Option<&str>,
+    ) -> Self {
+        let mut steps = Vec::new();
+        for rule in rules {
+            if !rule.enabled || rule.find.is_empty() {
+                continue;
+            }
+            let target_ok = match target {
+                PurifyTarget::Content => rule.scope_content,
+                PurifyTarget::Title => rule.scope_title,
+            };
+            if !target_ok {
+                continue;
+            }
+            if !scope_matches(rule.scope.as_deref(), book_name, source_url) {
+                continue;
+            }
+            if !rule.is_regex {
+                steps.push(CompiledStep::Plain {
+                    find: rule.find.clone(),
+                    replace: rule.replace.clone(),
+                });
+                continue;
+            }
+            let norm = normalize_java_unicode_escapes(&rule.find);
+            match crate::util::regex::Regex::new(&norm) {
+                Ok(re) => steps.push(CompiledStep::Regex {
+                    re,
+                    replace: rule.replace.clone(),
+                }),
+                Err(err) => {
+                    tracing::debug!(
+                        rule_name = %rule.name,
+                        error = %err,
+                        "跳过无效净化正则"
+                    );
+                }
+            }
+        }
+        Self { steps }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.steps.is_empty()
+    }
+
+    pub fn apply<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if text.is_empty() || self.steps.is_empty() {
+            return Cow::Borrowed(text);
+        }
+        let mut current: Cow<'a, str> = Cow::Borrowed(text);
+        for step in &self.steps {
+            match step {
+                CompiledStep::Plain { find, replace } => {
+                    if current.contains(find.as_str()) {
+                        current = Cow::Owned(current.replace(find.as_str(), replace.as_str()));
+                    }
+                }
+                CompiledStep::Regex { re, replace } => {
+                    if let Cow::Owned(replaced) = re.replace_all(&current, replace.as_str()) {
+                        current = Cow::Owned(replaced);
+                    }
+                }
+            }
+        }
+        current
+    }
+
+    pub fn apply_in_place(&self, text: &mut String) {
+        if let Cow::Owned(replaced) = self.apply(text.as_str()) {
+            *text = replaced;
+        }
+    }
+}
+
 /// 按规则顺序依次净化文本（单条规则语法异常或超限时安全跳过，不中断阅读）
 pub fn apply_replace_rules(
     text: &str,
@@ -101,7 +198,7 @@ pub fn apply_replace_rules(
     if text.is_empty() || rules.is_empty() {
         return text.to_string();
     }
-    let mut current = text.to_string();
+    let mut current: Cow<'_, str> = Cow::Borrowed(text);
     for rule in rules {
         if !rule.enabled || rule.find.is_empty() {
             continue;
@@ -119,7 +216,7 @@ pub fn apply_replace_rules(
 
         if !rule.is_regex {
             if current.contains(&rule.find) {
-                current = current.replace(&rule.find, &rule.replace);
+                current = Cow::Owned(current.replace(&rule.find, &rule.replace));
             }
             continue;
         }
@@ -128,7 +225,7 @@ pub fn apply_replace_rules(
         match crate::util::regex::Regex::new(&norm) {
             Ok(re) => {
                 if let Cow::Owned(replaced) = re.replace_all(&current, &rule.replace) {
-                    current = replaced;
+                    current = Cow::Owned(replaced);
                 }
             }
             Err(err) => {
@@ -140,7 +237,7 @@ pub fn apply_replace_rules(
             }
         }
     }
-    current
+    current.into_owned()
 }
 
 #[cfg(test)]

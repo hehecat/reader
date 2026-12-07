@@ -89,20 +89,17 @@ async fn purify_chapter_titles(
     let Ok(rules) = state.storage.get_replace_rules(ns).await else {
         return;
     };
-    if !rules
-        .iter()
-        .any(|r| r.enabled && r.scope_title && !r.find.is_empty())
-    {
+    let purifier = crate::service::book::CompiledPurifier::new(
+        &rules,
+        crate::service::book::PurifyTarget::Title,
+        book_name,
+        source_url,
+    );
+    if purifier.is_empty() {
         return;
     }
     for ch in chapters.iter_mut() {
-        ch.title = crate::service::book::apply_replace_rules(
-            &ch.title,
-            &rules,
-            crate::service::book::PurifyTarget::Title,
-            book_name,
-            source_url,
-        );
+        purifier.apply_in_place(&mut ch.title);
     }
 }
 
