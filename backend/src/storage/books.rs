@@ -413,9 +413,15 @@ impl Storage {
             return Ok(ProgressUpdateResult::NotFound);
         };
 
-        // 现代跨设备客户端：带有效 base_time(>0) 时做乐观并发检测，防止后台未退出的旧设备覆盖新进度
+        // 现代跨设备客户端：带 base_time 时做乐观并发检测，防止后台未退出或尚未同步基线的旧设备覆盖新进度。
+        // 仅当 base == 0 且库中仍为未读初始态（index=0, pos=0）时放行。
         if let Some(base) = base_time {
-            if !force && base > 0 && cur_time > base && (cur_index != index || cur_pos != pos) {
+            let stale_base = if base > 0 {
+                cur_time > base
+            } else {
+                cur_index > 0 || cur_pos > 0
+            };
+            if !force && stale_base && (cur_index != index || cur_pos != pos) {
                 return Ok(ProgressUpdateResult::Conflict {
                     dur_chapter_index: cur_index,
                     dur_chapter_pos: cur_pos,
