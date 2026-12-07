@@ -646,25 +646,41 @@ export function PagedCanvas({
       const pageStartX = page * metrics.stepPx;
       const pageEndX = pageStartX + metrics.viewportWidth;
       const paraEls = track.querySelectorAll<HTMLElement>("[data-para-index]");
-      // Binary search first paragraph intersecting [pageStartX, pageEndX] in O(log N) layout reads
-      let lo = 0;
-      let hi = paraEls.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        const rect = paraEls[mid]!.getBoundingClientRect();
-        if (rect.right - trackRect.left <= pageStartX + 4) {
-          lo = mid + 1;
-        } else {
-          hi = mid;
+      if (parsed.kind !== "html") {
+        // Plain-text paragraphs flow monotonically across columns: O(log N) layout reads
+        let lo = 0;
+        let hi = paraEls.length;
+        while (lo < hi) {
+          const mid = (lo + hi) >>> 1;
+          const rect = paraEls[mid]!.getBoundingClientRect();
+          if (rect.right - trackRect.left <= pageStartX + 4) {
+            lo = mid + 1;
+          } else {
+            hi = mid;
+          }
         }
-      }
-      if (lo < paraEls.length) {
-        const el = paraEls[lo]!;
-        const rect = el.getBoundingClientRect();
-        if (rect.left - trackRect.left < pageEndX - 4) {
-          const idx = Number(el.getAttribute("data-para-index"));
-          if (Number.isFinite(idx)) {
-            visiblePara = idx;
+        if (lo < paraEls.length) {
+          const el = paraEls[lo]!;
+          const rect = el.getBoundingClientRect();
+          if (rect.left - trackRect.left < pageEndX - 4) {
+            const idx = Number(el.getAttribute("data-para-index"));
+            if (Number.isFinite(idx)) {
+              visiblePara = idx;
+            }
+          }
+        }
+      } else {
+        // Rich HTML blocks (tables/images/pre) may overflow a column, breaking rect.right monotonicity
+        for (const el of paraEls) {
+          const rect = el.getBoundingClientRect();
+          const relLeft = rect.left - trackRect.left;
+          const relRight = rect.right - trackRect.left;
+          if (relRight > pageStartX + 4 && relLeft < pageEndX - 4) {
+            const idx = Number(el.getAttribute("data-para-index"));
+            if (Number.isFinite(idx)) {
+              visiblePara = idx;
+              break;
+            }
           }
         }
       }
@@ -678,7 +694,7 @@ export function PagedCanvas({
       chapterRatio: ratio,
       paraIndex: visiblePara,
     });
-  }, [page, totalPages, metrics.stepPx, metrics.viewportWidth, onProgressChange]);
+  }, [page, totalPages, parsed.kind, metrics.stepPx, metrics.viewportWidth, onProgressChange]);
 
   // Build cloned sheet DOM node for targetPage (runs ONCE at curl start, never during drag frames!)
   const createPreviewSheetNode = React.useCallback(
@@ -1185,19 +1201,19 @@ export function PagedCanvas({
     setLayoutVersion((v) => v + 1);
   }, []);
 
-  // If browser window blurs mid-drag, settle curl back so overlay never sticks
+  // If browser window blurs mid-drag, reset curl & drag flags immediately (rAF pauses in backgrounded tabs)
   React.useEffect(() => {
     const onBlur = () => {
-      if (dragRef.current.active) {
+      if (dragRef.current.active || curlSessionRef.current) {
         dragRef.current.active = false;
-        if (curlSessionRef.current) {
-          settleCurlSession(false);
-        }
+        dragRef.current.locked = "none";
+        dragRef.current.justDragged = false;
+        resetCurlDom();
       }
     };
     window.addEventListener("blur", onBlur);
     return () => window.removeEventListener("blur", onBlur);
-  }, [settleCurlSession]);
+  }, [resetCurlDom]);
 
   const isInMousePeelZone = (clientX: number, clientY: number): boolean => {
     const rect = sheetRectRef.current ?? refreshSheetRect();

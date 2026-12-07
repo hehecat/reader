@@ -1394,7 +1394,7 @@ export default function ReaderPage() {
           onToggleHud={handleToggleHud}
           onPrevChapter={handlePrevChapter}
           onNextChapter={handleNextChapter}
-          onParagraphClickForTts={(idx) => setTtsParaIndex(idx)}
+          onParagraphClickForTts={setTtsParaIndex}
         />
       ) : (
         <PagedCanvas
@@ -1415,7 +1415,7 @@ export default function ReaderPage() {
           onToggleHud={handleToggleHud}
           onPrevChapter={handlePrevChapter}
           onNextChapter={handleNextChapter}
-          onParagraphClickForTts={(idx) => setTtsParaIndex(idx)}
+          onParagraphClickForTts={setTtsParaIndex}
         />
       )}
 
