@@ -462,15 +462,14 @@ pub(super) fn java_start_browser_await(
         let cookies = crate::service::crawler::parse_cookie_string(&cookie_str);
         solve_page(ns, fut_url, cookies, title).await
     };
-    let (html, cookies, _user_agent) =
-        match block_on_bridge(inner, fut, "java.startBrowserAwait") {
-            Ok(v) => v,
-            Err(e) => {
-                return Err(js_native_error(format!(
-                    "java.startBrowserAwait 失败（{url}）: {e}"
-                )))
-            }
-        };
+    let (html, cookies, _user_agent) = match block_on_bridge(inner, fut, "java.startBrowserAwait") {
+        Ok(v) => v,
+        Err(e) => {
+            return Err(js_native_error(format!(
+                "java.startBrowserAwait 失败（{url}）: {e}"
+            )))
+        }
+    };
     // JS 对象：{body: html, cookies: ["a=1", ...], status: 200}（先构造数组再建对象，
     // 避免 ObjectInitializer 与 from_iter 同时可变借用 context）
     let cookies_arr = JsArray::from_iter(

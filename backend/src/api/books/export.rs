@@ -160,7 +160,10 @@ p { text-indent: 2em; margin: 0 0 0.65em 0; }
     } else {
         author.trim()
     });
-    let book_uid = format!("urn:uuid:reader-export-{}", crate::util::md5::md5_encode(book_name));
+    let book_uid = format!(
+        "urn:uuid:reader-export-{}",
+        crate::util::md5::md5_encode(book_name)
+    );
 
     let mut manifest = String::new();
     let mut spine = String::new();
@@ -181,9 +184,7 @@ p { text-indent: 2em; margin: 0 0 0.65em 0; }
         ncx_nav.push_str(&format!(
             "    <navPoint id=\"nav_{num:04}\" playOrder=\"{num}\"><navLabel><text>{esc_ch}</text></navLabel><content src=\"{href}\"/></navPoint>\n"
         ));
-        nav_li.push_str(&format!(
-            "      <li><a href=\"{href}\">{esc_ch}</a></li>\n"
-        ));
+        nav_li.push_str(&format!("      <li><a href=\"{href}\">{esc_ch}</a></li>\n"));
 
         let mut xhtml = format!(
             "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE html>\n<html xmlns=\"http://www.w3.org/1999/xhtml\" xml:lang=\"zh-CN\">\n<head><title>{esc_ch}</title><link rel=\"stylesheet\" type=\"text/css\" href=\"style.css\"/></head>\n<body>\n<h1>{esc_ch}</h1>\n"
@@ -240,7 +241,11 @@ pub async fn export_book(
         .map(|s| s.trim().to_string())
         .unwrap_or_default();
     if book_url.is_empty() {
-        return (StatusCode::BAD_REQUEST, Json(ReturnData::err("缺少书籍链接"))).into_response();
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(ReturnData::err("缺少书籍链接")),
+        )
+            .into_response();
     }
     let format = params
         .get("format")
@@ -281,7 +286,8 @@ pub async fn export_book(
         Err(msg) => return (StatusCode::BAD_GATEWAY, Json(ReturnData::err(msg))).into_response(),
     };
 
-    let source = resolve_book_source_for_url(&state, &namespace, &book.origin, &book.book_url).await;
+    let source =
+        resolve_book_source_for_url(&state, &namespace, &book.origin, &book.book_url).await;
     let mut collected: Vec<(String, String)> = Vec::with_capacity(chapters.len());
     let mut failed_titles: Vec<String> = Vec::new();
 
@@ -350,7 +356,12 @@ pub async fn export_book(
     }
 
     if !failed_titles.is_empty() {
-        let sample = failed_titles.iter().take(3).cloned().collect::<Vec<_>>().join("、");
+        let sample = failed_titles
+            .iter()
+            .take(3)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join("、");
         return (
             StatusCode::BAD_GATEWAY,
             Json(ReturnData::err(format!(
@@ -385,9 +396,8 @@ pub async fn export_book(
 
     let filename = format!("{safe_name}.{ext}");
     let encoded_name = urlencoding::encode(&filename);
-    let disposition = format!(
-        "attachment; filename=\"book.{ext}\"; filename*=UTF-8''{encoded_name}"
-    );
+    let disposition =
+        format!("attachment; filename=\"book.{ext}\"; filename*=UTF-8''{encoded_name}");
 
     Response::builder()
         .status(StatusCode::OK)
@@ -413,8 +423,14 @@ mod tests {
     #[test]
     fn txt_export_preserves_order_and_utf8() {
         let chapters = vec![
-            ("第1章 启程".to_string(), "<p>第一段内容。</p><p>第二段内容。</p>".to_string()),
-            ("第2章 归途".to_string(), "第三段内容。\n第四段内容。".to_string()),
+            (
+                "第1章 启程".to_string(),
+                "<p>第一段内容。</p><p>第二段内容。</p>".to_string(),
+            ),
+            (
+                "第2章 归途".to_string(),
+                "第三段内容。\n第四段内容。".to_string(),
+            ),
         ];
         let bytes = build_txt_export("测试书名", "测试作者", &chapters);
         let text = String::from_utf8(bytes).expect("valid utf-8");
@@ -430,7 +446,10 @@ mod tests {
     #[test]
     fn epub_export_builds_valid_archive_with_uncompressed_mimetype() {
         let chapters = vec![
-            ("第1章 <特殊>&标题".to_string(), "<p>正文 & 符号 <测试></p>".to_string()),
+            (
+                "第1章 <特殊>&标题".to_string(),
+                "<p>正文 & 符号 <测试></p>".to_string(),
+            ),
             ("第2章 续篇".to_string(), "第二章正文".to_string()),
         ];
         let bytes = build_epub_export("测试<书名>", "作者A", &chapters).expect("epub build");
@@ -459,7 +478,11 @@ mod tests {
         }
 
         let mut ch1 = String::new();
-        archive.by_name("OEBPS/ch_0001.xhtml").unwrap().read_to_string(&mut ch1).unwrap();
+        archive
+            .by_name("OEBPS/ch_0001.xhtml")
+            .unwrap()
+            .read_to_string(&mut ch1)
+            .unwrap();
         assert!(ch1.contains("&lt;特殊&gt;&amp;标题"));
         assert!(ch1.contains("正文 &amp; 符号 &lt;测试&gt;"));
     }

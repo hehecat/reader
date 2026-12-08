@@ -59,7 +59,8 @@ fn windows_gnu_getrandom_backend_preserved() {
 fn gitignore_blocks_runtime_storage_and_override() {
     let gi = std::fs::read_to_string(repo_root().join(".gitignore")).expect("read .gitignore");
     assert!(
-        gi.contains("deploy/docker-compose.override.yml") || gi.contains("docker-compose.override.yml"),
+        gi.contains("deploy/docker-compose.override.yml")
+            || gi.contains("docker-compose.override.yml"),
         ".gitignore must ignore docker-compose.override.yml"
     );
     assert!(

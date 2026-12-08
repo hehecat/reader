@@ -95,8 +95,7 @@ pub(super) async fn load_book_chapters_cached_or_fetch(
             }
         }
     }
-    let Some(source) =
-        resolve_book_source_for_url(state, namespace, &book.origin, &toc_url).await
+    let Some(source) = resolve_book_source_for_url(state, namespace, &book.origin, &toc_url).await
     else {
         return Err("书源不存在".to_string());
     };
@@ -529,16 +528,13 @@ pub async fn get_book_content(
                 let Some(req_idx) = raw_index_parsed.filter(|i| *i >= 0) else {
                     return Json(ReturnData::err("章节序号无效")).into_response();
                 };
-                let chapters = match load_book_chapters_cached_or_fetch(
-                    &state,
-                    &namespace,
-                    &matched_book,
-                )
-                .await
-                {
-                    Ok(list) => list,
-                    Err(msg) => return Json(ReturnData::err(msg)).into_response(),
-                };
+                let chapters =
+                    match load_book_chapters_cached_or_fetch(&state, &namespace, &matched_book)
+                        .await
+                    {
+                        Ok(list) => list,
+                        Err(msg) => return Json(ReturnData::err(msg)).into_response(),
+                    };
                 let target = chapters
                     .get(req_idx as usize)
                     .or_else(|| chapters.iter().find(|c| c.index == req_idx));

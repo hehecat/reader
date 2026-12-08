@@ -188,8 +188,7 @@ impl ImageCache {
             if *status == 200
                 && crate::service::imaging::is_heif_payload(url, content_type.as_deref(), bytes)
             {
-                if let Some(jpeg) =
-                    crate::service::imaging::heif_to_jpeg_async(bytes.clone()).await
+                if let Some(jpeg) = crate::service::imaging::heif_to_jpeg_async(bytes.clone()).await
                 {
                     *bytes = jpeg;
                     *content_type = Some("image/jpeg".to_string());

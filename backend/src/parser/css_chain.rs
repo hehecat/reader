@@ -2143,7 +2143,10 @@ mod tests {
     #[test]
     fn img_src_falls_back_to_lazy_attrs_when_missing_or_placeholder() {
         assert_eq!(
-            css_chain("img@src", r#"<div><img data-original="https://a.test/1.jpg"></div>"#),
+            css_chain(
+                "img@src",
+                r#"<div><img data-original="https://a.test/1.jpg"></div>"#
+            ),
             vec!["https://a.test/1.jpg".to_string()]
         );
         assert_eq!(

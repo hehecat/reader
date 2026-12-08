@@ -225,7 +225,9 @@ async fn run_job(
             .await
             .ok()
             .flatten()
-            .and_then(|raw| serde_json::from_str::<Vec<crate::model::book_chapter::BookChapter>>(&raw).ok())
+            .and_then(|raw| {
+                serde_json::from_str::<Vec<crate::model::book_chapter::BookChapter>>(&raw).ok()
+            })
             .filter(|list| !list.is_empty());
         if let Some(list) = cached_toc {
             list
