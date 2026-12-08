@@ -236,10 +236,10 @@ function renderBookRow(
       </div>
       <div className="flex shrink-0 items-center gap-2">
         {relTime ? (
-          <span className="hidden text-[11px] text-ink-muted tabular-nums sm:inline">{relTime}</span>
+          <span className="hidden text-xs text-ink-muted tabular-nums sm:inline">{relTime}</span>
         ) : null}
         {active ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+          <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
             续读
             <CornerDownLeft className="size-3" aria-hidden />
           </span>
@@ -376,7 +376,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               <p className="truncate text-[13px] font-medium text-ink">
                 在全网书源中搜寻「<span className="text-accent">{trimmed}</span>」
               </p>
-              <p className="text-[11px] text-ink-muted">流式并发聚合所有已启用书源</p>
+              <p className="text-xs text-ink-muted">流式并发聚合所有已启用书源</p>
             </div>
             <kbd
               className={cn(
@@ -409,7 +409,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                 <p className="truncate text-[13px] font-medium text-ink">
                   {highlightMatch(cmd.label, trimmed)}
                 </p>
-                <p className="truncate text-[11px] text-ink-muted">{cmd.hint}</p>
+                <p className="truncate text-xs text-ink-muted">{cmd.hint}</p>
               </div>
               {active ? (
                 <kbd className="kbd-chip shrink-0 border-accent/35 bg-accent-soft text-accent">
@@ -446,10 +446,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                 <p className="truncate text-[13px] font-medium text-ink">
                   切换至「{highlightMatch(sw.name, trimmed)}」
                 </p>
-                <p className="truncate text-[11px] text-ink-muted">{sw.desc}</p>
+                <p className="truncate text-xs text-ink-muted">{sw.desc}</p>
               </div>
               {isCurrent ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
                   <Check className="size-3" />
                   当前
                 </span>
@@ -494,7 +494,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-medium text-ink">{cmd.label}</p>
-              <p className="truncate text-[11px] text-ink-muted">{cmd.hint}</p>
+              <p className="truncate text-xs text-ink-muted">{cmd.hint}</p>
             </div>
             {active ? (
               <kbd className="kbd-chip shrink-0 border-accent/35 bg-accent-soft text-accent">
@@ -534,10 +534,10 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
               <p className="truncate text-[13px] font-medium text-ink">
                 切换至「{sw.name}」
               </p>
-              <p className="truncate text-[11px] text-ink-muted">{sw.desc}</p>
+              <p className="truncate text-xs text-ink-muted">{sw.desc}</p>
             </div>
             {isCurrent ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+              <span className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xs font-medium text-accent">
                 <Check className="size-3" />
                 当前
               </span>
@@ -686,9 +686,9 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                     inputRef.current?.focus();
                   }}
                   aria-label="清空输入"
-                  className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-subtle text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+                  className="-my-2 flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-hover hover:text-ink"
                 >
-                  <X className="size-3.5" />
+                  <X className="size-4" />
                 </button>
               ) : null}
               <kbd className="kbd-chip hidden shrink-0 sm:inline-flex">ESC</kbd>
@@ -709,12 +709,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                   aria-label={group.section}
                   className={cn(groupIdx > 0 && "mt-2 border-t border-line/70 pt-2")}
                 >
-                  <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-[10.5px] font-semibold tracking-[0.14em] text-ink-muted select-none">
+                  <div className="flex items-center justify-between px-3 pt-1 pb-1.5 text-xs font-semibold tracking-[0.12em] text-ink-muted select-none">
                     <span className="inline-flex items-center gap-1.5">
                       {renderSectionIcon(group.section)}
                       <span>{group.section}</span>
                     </span>
-                    <span className="font-mono text-[10px] font-normal tabular-nums opacity-65">
+                    <span className="font-mono text-xs font-normal tabular-nums opacity-65">
                       {group.entries.length}
                     </span>
                   </div>
@@ -737,7 +737,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
                           }}
                           onClick={() => item.run()}
                           className={cn(
-                            "relative flex w-full cursor-pointer items-center rounded-xl px-3 py-2 text-left outline-none transition-colors duration-100 select-none",
+                            "relative flex min-h-11 w-full cursor-pointer items-center rounded-xl px-3 py-2 text-left outline-none transition-colors duration-100 select-none",
                             active
                               ? "bg-subtle text-ink ring-1 ring-line-strong/65"
                               : "text-ink-secondary hover:bg-subtle/55",
@@ -761,7 +761,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
             </div>
 
             {/* Subtle keyboard hint footer */}
-            <div className="hidden items-center justify-between border-t border-line bg-elevated/50 px-4 py-2 text-[11px] text-ink-muted sm:flex">
+            <div className="hidden items-center justify-between border-t border-line bg-elevated/50 px-4 py-2 text-xs text-ink-muted sm:flex">
               <div className="flex items-center gap-3.5">
                 <span className="inline-flex items-center gap-1">
                   <kbd className="kbd-chip">↑</kbd>

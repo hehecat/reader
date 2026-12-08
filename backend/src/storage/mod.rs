@@ -131,14 +131,36 @@ tokio::task_local! {
     static TASK_STORAGE: Storage;
 }
 
+thread_local! {
+    static BLOCKING_TASK_STORAGE: std::cell::RefCell<Option<Storage>> = const { std::cell::RefCell::new(None) };
+}
+
 /// 将 `Storage` 绑定到当前异步请求/任务上下文（零全局状态依赖注入）
 pub async fn scope_task_storage<F: std::future::Future>(storage: Storage, fut: F) -> F::Output {
     TASK_STORAGE.scope(storage, fut).await
 }
 
+/// 在 `spawn_blocking` 线程内临时绑定 `Storage`（供 `current_task_storage` 在阻塞线程透传）
+pub(crate) fn with_blocking_task_storage<R>(storage: Option<Storage>, f: impl FnOnce() -> R) -> R {
+    struct ResetGuard(Option<Storage>);
+    impl Drop for ResetGuard {
+        fn drop(&mut self) {
+            BLOCKING_TASK_STORAGE.with(|c| {
+                *c.borrow_mut() = self.0.take();
+            });
+        }
+    }
+    let prev = BLOCKING_TASK_STORAGE.with(|c| std::mem::replace(&mut *c.borrow_mut(), storage));
+    let _guard = ResetGuard(prev);
+    f()
+}
+
 /// 获取当前异步任务绑定的 `Storage`（未处于请求作用域时返回 `None`，供单测兜底）
 pub fn current_task_storage() -> Option<Storage> {
-    TASK_STORAGE.try_with(Clone::clone).ok()
+    TASK_STORAGE
+        .try_with(Clone::clone)
+        .ok()
+        .or_else(|| BLOCKING_TASK_STORAGE.with(|c| c.borrow().clone()))
 }
 
 /// 缓存统计（getCacheInfo）
@@ -214,6 +236,8 @@ pub async fn init(config: &AppConfig) -> Result<Storage> {
 
     let pool = SqlitePoolOptions::new()
         .max_connections(max_connections())
+        .acquire_timeout(std::time::Duration::from_secs(15))
+        .test_before_acquire(false)
         .connect_with(options)
         .await?;
 
@@ -1108,6 +1132,139 @@ mod tests {
             .unwrap();
         assert_eq!(hits.len(), 1);
         assert!(hits[0].snippet.contains("古老秘籍"));
+
+        cleanup(storage, dir).await;
+    }
+
+    /// 回归：JS 桥接 `block_on_task` 内的连接池查询必须把连接归还给池。
+    /// 旧实现在临时 current_thread runtime 里跑 future，runtime 先于
+    /// `PoolConnection::return_to_pool()` 被销毁 → 连接被丢弃、池反复重建连接，
+    /// 并发搜索下最终导致 `pool timed out`（登录一直 pending）。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn block_on_task_returns_pool_connections() {
+        let (storage, dir) = test_storage("block-on-task-pool").await;
+        drop(storage.pool.acquire().await.unwrap());
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        assert!(storage.pool.num_idle() >= 1);
+
+        for _ in 0..30 {
+            let pool = storage.pool.clone();
+            crate::parser::js::block_on_task(
+                async move {
+                    let _: (i64,) = sqlx::query_as("SELECT 1").fetch_one(&pool).await?;
+                    Ok(())
+                },
+                std::time::Duration::from_secs(5),
+                "test-pool",
+            )
+            .unwrap();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        assert!(
+            storage.pool.num_idle() >= 1,
+            "连接应回到池中（size={} idle={}）",
+            storage.pool.size(),
+            storage.pool.num_idle()
+        );
+        let acq =
+            tokio::time::timeout(std::time::Duration::from_secs(2), storage.pool.acquire()).await;
+        assert!(matches!(acq, Ok(Ok(_))), "池不应被耗尽");
+        cleanup(storage, dir).await;
+    }
+
+    /// 回归：`block_on_task` 超时后后台任务被中止，调用方及时返回
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn block_on_task_timeout_on_multi_thread_runtime() {
+        let start = std::time::Instant::now();
+        let err = crate::parser::js::block_on_task(
+            async {
+                std::future::pending::<()>().await;
+                Ok::<_, anyhow::Error>(())
+            },
+            std::time::Duration::from_millis(200),
+            "test-pending-mt",
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("超时"));
+        assert!(start.elapsed() < std::time::Duration::from_secs(3));
+    }
+
+    /// 回归：`run_blocking_js`（spawn_blocking 线程内）调用 `eval_js_with_bridge` 与 `block_on_task`
+    /// 不触发 Tokio `block_in_place` panic，且能透传 task-local Storage 并归还连接池。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn run_blocking_js_and_batch_writes_are_pool_safe() {
+        let (storage, dir) = test_storage("blocking-js-batch").await;
+        let pool = storage.pool.clone();
+        let js_out = scope_task_storage(storage.clone(), async move {
+            crate::parser::js::run_blocking_js(move || {
+                assert!(current_task_storage().is_some());
+                let bridge = crate::parser::js::JsBridge::new("https://s.test", "test")
+                    .with_namespace("default")
+                    .with_bridge_budget(std::time::Duration::from_secs(3));
+                let _guard = bridge.cancel_on_drop();
+                let v = crate::parser::js::eval_js_with_bridge(
+                    "1 + 2",
+                    &std::collections::HashMap::new(),
+                    &bridge,
+                )
+                .unwrap();
+                let db_ok: (i64,) = crate::parser::js::block_on_task(
+                    async move { Ok(sqlx::query_as("SELECT 42").fetch_one(&pool).await?) },
+                    std::time::Duration::from_secs(3),
+                    "test-in-blocking",
+                )
+                .unwrap();
+                (v, db_ok.0)
+            })
+            .await
+            .unwrap()
+        })
+        .await;
+        assert_eq!(js_out, ("3".to_string(), 42));
+
+        // 批量写 source_stats 与换源候选单事务落库
+        storage
+            .record_search_outcomes_batch(
+                "default",
+                &[
+                    ("https://s1.test", SearchOutcome::Timeout, 10_000, 0, 0),
+                    ("https://s2.test", SearchOutcome::Ok, 120, 1, 2),
+                ],
+            )
+            .await
+            .unwrap();
+        let stats = storage.get_source_stats("default").await.unwrap();
+        assert_eq!(stats.len(), 2);
+
+        let book1 = crate::service::search::SearchBook {
+            book_url: "https://s1.test/b1".into(),
+            origin: "https://s1.test".into(),
+            origin_name: "S1".into(),
+            name: "测试书".into(),
+            author: "作者".into(),
+            ..Default::default()
+        };
+        let book2 = crate::service::search::SearchBook {
+            book_url: "https://s2.test/b1".into(),
+            origin: "https://s2.test".into(),
+            origin_name: "S2".into(),
+            name: "测试书".into(),
+            author: "作者".into(),
+            ..Default::default()
+        };
+        storage
+            .merge_book_candidates_batch("default", &[("测试书_作者".into(), vec![book1])])
+            .await
+            .unwrap();
+        storage
+            .merge_book_candidates_batch("default", &[("测试书_作者".into(), vec![book2])])
+            .await
+            .unwrap();
+        let cands = storage
+            .get_book_candidates("default", "测试书_作者")
+            .await
+            .unwrap();
+        assert_eq!(cands.len(), 2);
 
         cleanup(storage, dir).await;
     }

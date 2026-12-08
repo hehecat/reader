@@ -22,8 +22,8 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  xs: "h-7 gap-1 rounded-full px-2.5 text-xs",
-  sm: "h-8 gap-1.5 rounded-full px-3.5 text-xs",
+  xs: "h-7 gap-1 rounded-full px-2.5 text-xs before:absolute before:-inset-y-2 before:-inset-x-1 before:content-['']",
+  sm: "h-8 gap-1.5 rounded-full px-3.5 text-xs before:absolute before:-inset-y-2 before:-inset-x-1 before:content-['']",
   md: "h-9 gap-2 rounded-full px-4 text-[13px]",
   lg: "h-10 gap-2 rounded-full px-5 text-sm",
 };
@@ -80,8 +80,8 @@ export const IconButton = React.forwardRef<HTMLButtonElement, IconButtonProps>(f
       whileTap={reduced || disabled ? undefined : { scale: 0.9 }}
       transition={SPRING_PRESS}
       className={cn(
-        // before: 伪元素把触控热区扩展到 ≥40px，视觉尺寸不变
-        "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full outline-none select-none transition-colors duration-150 before:absolute before:-inset-1 before:content-[''] focus-visible:ring-2 focus-visible:ring-accent/55 disabled:pointer-events-none disabled:opacity-40",
+        // before: 伪元素把触控热区扩展到 ≥44px，视觉尺寸不变
+        "relative inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full outline-none select-none transition-colors duration-150 before:absolute before:-inset-1.5 before:content-[''] focus-visible:ring-2 focus-visible:ring-accent/55 disabled:pointer-events-none disabled:opacity-40",
         size === "sm" ? "size-8" : "size-9",
         active
           ? "bg-accent-soft text-accent"

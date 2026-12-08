@@ -562,20 +562,10 @@ pub(crate) async fn persist_search_candidates(
             .or_default()
             .push(b.clone());
     }
-    for (key, fresh) in by_key {
-        let old = storage
-            .get_book_candidates(ns, &key)
-            .await
-            .unwrap_or_default();
-        let mut merged = fresh;
-        for o in old {
-            if !merged.iter().any(|n| n.origin == o.origin) {
-                merged.push(o);
-            }
-        }
-        if let Err(e) = storage.save_book_candidates(ns, &key, &merged).await {
-            tracing::debug!("搜索候选写入失败 [{key}]: {e}");
-        }
+    let entries: Vec<(String, Vec<crate::service::search::SearchBook>)> =
+        by_key.into_iter().collect();
+    if let Err(e) = storage.merge_book_candidates_batch(ns, &entries).await {
+        tracing::debug!("搜索候选批量写入失败（{} 条）: {e}", entries.len());
     }
 }
 

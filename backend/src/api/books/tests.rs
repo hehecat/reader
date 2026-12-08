@@ -461,3 +461,119 @@ async fn explore_book_and_clear_inactive_users_accept_pure_json_body() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn test_moonsource_book_url_index_compat_and_private_group() {
+    let (app, storage, dir) = test_app("moonsource_private", false).await;
+
+    // 1. 准备书源、书架书籍、目录缓存与正文缓存（离线零网络）
+    let source = crate::model::BookSource {
+        book_source_url: "https://example.com".to_string(),
+        book_source_name: "测试源".to_string(),
+        enabled: true,
+        ..Default::default()
+    };
+    storage.save_book_source("default", &source).await.unwrap();
+
+    let book_url = "https://example.com/book/1001";
+    let ch0_url = "https://example.com/book/1001/ch0";
+    let ch1_url = "https://example.com/book/1001/ch1";
+    let book = crate::model::Book {
+        book_url: book_url.to_string(),
+        toc_url: book_url.to_string(),
+        origin: "https://example.com".to_string(),
+        origin_name: "测试源".to_string(),
+        name: "月读兼容测试书".to_string(),
+        author: "作者甲".to_string(),
+        ..Default::default()
+    };
+    storage.upsert_book("default", &book).await.unwrap();
+
+    let chapters = vec![
+        crate::model::book_chapter::BookChapter {
+            url: ch0_url.to_string(),
+            title: "第1章 开篇".to_string(),
+            index: 0,
+            ..Default::default()
+        },
+        crate::model::book_chapter::BookChapter {
+            url: ch1_url.to_string(),
+            title: "第2章 续章".to_string(),
+            index: 1,
+            ..Default::default()
+        },
+    ];
+    storage
+        .cache_toc(
+            "default",
+            book_url,
+            book_url,
+            &serde_json::to_string(&chapters).unwrap(),
+        )
+        .await
+        .unwrap();
+    let h0 = crate::util::md5::chapter_url_hash(ch0_url);
+    storage
+        .cache_chapter_content("default", book_url, h0, "第1章 开篇", "第一章正文内容")
+        .await
+        .unwrap();
+
+    // 2. 月读 reader3 兼容路径：仅传 url=书籍URL + index=0，同时返回 data.content 与 data.text
+    let compat = post_json(
+        &app,
+        "/reader3/getBookContent",
+        json!({ "url": book_url, "index": 0, "cache": 1 }),
+        None,
+    )
+    .await;
+    assert_eq!(compat["isSuccess"], true);
+    assert_eq!(compat["data"]["content"], "第一章正文内容");
+    assert_eq!(compat["data"]["text"], "第一章正文内容");
+
+    // 3. 越界 index 返回明确错误
+    let oob = post_json(
+        &app,
+        "/reader3/getBookContent",
+        json!({ "url": book_url, "index": 99, "cache": 1 }),
+        None,
+    )
+    .await;
+    assert_eq!(oob["isSuccess"], false);
+    assert!(oob["errorMsg"].as_str().unwrap_or("").contains("超出"));
+
+    // 4. 网页端原有路径（传 chapterUrl）：保持 data.content 结构不变，不额外注入 text
+    let web = post_json(
+        &app,
+        "/reader3/getBookContent",
+        json!({ "url": ch0_url, "chapterUrl": ch0_url, "bookUrl": book_url, "index": 0, "cache": 1 }),
+        None,
+    )
+    .await;
+    assert_eq!(web["isSuccess"], true);
+    assert_eq!(web["data"]["content"], "第一章正文内容");
+    assert!(web["data"].get("text").is_none());
+
+    // 5. Issue #5 私密分组：支持 show=false 与 isPrivate=false 双向切换
+    let g_created = post_json(
+        &app,
+        "/reader3/saveBookGroup",
+        json!({ "name": "私密收藏", "isPrivate": true }),
+        None,
+    )
+    .await;
+    assert_eq!(g_created["isSuccess"], true);
+    let gid = g_created["data"]["id"].as_i64().unwrap();
+    assert_eq!(g_created["data"]["show"], false);
+
+    let g_unhidden = post_json(
+        &app,
+        "/reader3/saveBookGroup",
+        json!({ "id": gid, "name": "私密收藏", "show": true }),
+        None,
+    )
+    .await;
+    assert_eq!(g_unhidden["isSuccess"], true);
+    assert_eq!(g_unhidden["data"]["show"], true);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

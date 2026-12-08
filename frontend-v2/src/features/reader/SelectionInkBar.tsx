@@ -350,7 +350,7 @@ export function SelectionInkBar({
                     aria-label={s.label}
                     onClick={() => handleQuickHighlight(s.color)}
                     className={cn(
-                      "size-5 cursor-pointer rounded-full ring-2 ring-elevated transition-transform hover:scale-115 active:scale-95",
+                      "relative size-6 cursor-pointer rounded-full ring-2 ring-elevated transition-transform hover:scale-115 active:scale-95 before:absolute before:-inset-2 before:content-['']",
                       s.dotClass,
                     )}
                   />
@@ -408,7 +408,7 @@ export function SelectionInkBar({
                           aria-label={s.label}
                           onClick={() => setNoteColor(s.color)}
                           className={cn(
-                            "size-4 cursor-pointer rounded-full transition-transform",
+                            "relative size-5 cursor-pointer rounded-full transition-transform before:absolute before:-inset-2 before:content-['']",
                             s.dotClass,
                             noteColor === s.color
                               ? "scale-110 ring-2 ring-accent ring-offset-1 ring-offset-elevated"
@@ -452,7 +452,7 @@ export function SelectionInkBar({
                       type="button"
                       onClick={() => setPanel("none")}
                       aria-label="收起词典"
-                      className="flex size-5 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-subtle hover:text-ink"
+                      className="relative flex size-8 cursor-pointer items-center justify-center rounded-full text-ink-muted hover:bg-subtle hover:text-ink before:absolute before:-inset-1.5 before:content-['']"
                     >
                       <X className="size-3" />
                     </button>
@@ -513,7 +513,7 @@ function InkActionButton({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "inline-flex cursor-pointer items-center gap-1 rounded-xl px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-45",
+        "inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-xl px-2 py-1.5 text-xs font-medium whitespace-nowrap transition-colors disabled:opacity-45",
         active ? "bg-accent-soft text-accent" : "text-ink-secondary hover:bg-subtle hover:text-ink",
       )}
     >
@@ -529,12 +529,12 @@ function DictEntryCard({ entry }: { entry: DictEntry }) {
       <div className="flex flex-wrap items-baseline gap-1.5">
         <span className="font-serif text-[13px] font-semibold text-ink">{entry.word}</span>
         {entry.pinyin ? (
-          <span className="font-mono text-[11px] text-accent">{entry.pinyin}</span>
+          <span className="font-mono text-xs text-accent">{entry.pinyin}</span>
         ) : null}
         {entry.phonetic ? (
-          <span className="font-mono text-[11px] text-ink-muted">/{entry.phonetic}/</span>
+          <span className="font-mono text-xs text-ink-muted">/{entry.phonetic}/</span>
         ) : null}
-        <span className="ml-auto text-[10px] text-ink-muted">{entry.source}</span>
+        <span className="ml-auto text-xs text-ink-muted">{entry.source}</span>
       </div>
       {entry.body ? (
         <p className="mt-1 whitespace-pre-line text-xs leading-relaxed text-ink-secondary">

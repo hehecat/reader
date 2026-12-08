@@ -24,9 +24,9 @@ pub use bridge_android::{
     clear_js_cache_storage, load_js_cache_from_db, register_js_cache_storage,
 };
 pub use bridge_java::{JS_WEBVIEW_UA, SOURCE_VARS_MAX_BYTES, SOURCE_VARS_MAX_ENTRIES};
-pub(crate) use runtime::block_on_task;
+pub(crate) use runtime::{block_on_task, run_blocking_js};
 pub use runtime::{
     eval_js, eval_js_json, eval_js_json_with_bridge, eval_js_value, eval_js_with_bridge,
     eval_js_with_bridge_num, js_value_to_json, new_limited_context, take_last_js_error, JsBridge,
-    JS_LOOP_ITERATION_LIMIT,
+    JsCancelGuard, JS_LOOP_ITERATION_LIMIT,
 };

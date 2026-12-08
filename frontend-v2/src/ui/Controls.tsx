@@ -61,8 +61,8 @@ export function Segmented<T extends string>({
       aria-label={ariaLabel}
       onKeyDown={handleKeyDown}
       className={cn(
-        "relative isolate inline-flex items-center gap-0.5 rounded-full border border-line bg-subtle/85 p-0.5 shadow-[inset_0_1px_2px_rgba(0,0,0,0.04)]",
-        fullWidth && "flex w-full",
+        "relative isolate inline-flex items-center gap-4 border-b border-line/70",
+        fullWidth && "flex w-full gap-0",
         className,
       )}
     >
@@ -76,20 +76,20 @@ export function Segmented<T extends string>({
             aria-selected={active}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(opt.value)}
-            whileTap={reduced ? undefined : { scale: 0.96 }}
+            whileTap={reduced ? undefined : { scale: 0.98 }}
             transition={SPRING_PRESS}
             className={cn(
-              "relative z-10 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap outline-none transition-colors duration-200 select-none focus-visible:ring-2 focus-visible:ring-accent/55",
-              size === "sm" ? "h-[26px] px-2.5 text-xs" : "h-8 px-3.5 text-[13px]",
-              fullWidth && "flex-1",
-              active ? "text-ink" : "text-ink-muted hover:text-ink-secondary",
+              "relative z-10 inline-flex cursor-pointer items-center justify-center gap-1.5 font-medium whitespace-nowrap outline-none transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-accent/55",
+              size === "sm" ? "h-8 px-1 text-xs" : "h-9 px-1.5 text-[13px]",
+              fullWidth && "flex-1 px-2",
+              active ? "font-semibold text-ink" : "text-ink-muted hover:text-ink-secondary",
             )}
           >
             {active ? (
               <motion.span
                 layoutId={layoutId}
-                transition={reduced ? { duration: 0 } : SPRING_LIQUID}
-                className="pointer-events-none absolute inset-0 -z-10 rounded-full bg-elevated shadow-[0_1px_2px_rgba(0,0,0,0.06),0_2px_8px_-2px_rgba(0,0,0,0.08)] ring-1 ring-line-strong/70 dark:bg-hover dark:ring-line-strong"
+                transition={reduced ? { duration: 0 } : SPRING_SNAPPY}
+                className="pointer-events-none absolute inset-x-0 -bottom-px h-[2px] rounded-full bg-accent"
               />
             ) : null}
             {opt.icon}
@@ -248,7 +248,7 @@ export function Slider({
         {formatted !== undefined ? (
           <span
             className={cn(
-              "absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-[10px] whitespace-nowrap text-bg tabular-nums shadow-sm transition-all duration-150",
+              "absolute bottom-full left-1/2 mb-2 -translate-x-1/2 rounded-md bg-ink px-1.5 py-0.5 font-mono text-xs whitespace-nowrap text-bg tabular-nums shadow-sm transition-all duration-150",
               dragging ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0",
             )}
           >
@@ -265,11 +265,11 @@ export function Slider({
 export type BadgeTone = "default" | "accent" | "success" | "warn" | "danger";
 
 const BADGE_MAP: Record<BadgeTone, string> = {
-  default: "bg-subtle text-ink-secondary border-line",
-  accent: "bg-accent-soft text-accent border-accent/20",
-  success: "bg-success-soft text-success border-success/20",
-  warn: "bg-warn-soft text-warn border-warn/20",
-  danger: "bg-danger-soft text-danger border-danger/20",
+  default: "border-line bg-subtle/70 text-ink-secondary",
+  accent: "border-accent/25 bg-accent-soft/80 text-accent",
+  success: "border-success/25 bg-success-soft/80 text-success",
+  warn: "border-warn/25 bg-warn-soft/80 text-warn",
+  danger: "border-danger/25 bg-danger-soft/80 text-danger",
 };
 
 export function Badge({
@@ -284,7 +284,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none tabular-nums",
+        "inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none tabular-nums",
         BADGE_MAP[tone],
         className,
       )}
@@ -334,7 +334,7 @@ export function InlineConfirm({
               await onConfirm();
               setArmed(false);
             }}
-            className="cursor-pointer rounded-full bg-danger px-2.5 py-1 text-[11px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="cursor-pointer rounded-full bg-danger px-2.5 py-1 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy ? "处理中…" : confirmLabel}
           </button>
@@ -344,7 +344,7 @@ export function InlineConfirm({
               e.stopPropagation();
               setArmed(false);
             }}
-            className="cursor-pointer rounded-full px-2 py-1 text-[11px] text-ink-secondary hover:text-ink"
+            className="cursor-pointer rounded-full px-2 py-1 text-xs text-ink-secondary hover:text-ink"
           >
             取消
           </button>

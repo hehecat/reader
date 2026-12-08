@@ -1570,13 +1570,34 @@ impl Storage {
     }
 
     pub async fn rename_book_group(&self, ns: &str, id: i64, name: &str) -> Result<u64> {
-        let r =
+        self.update_book_group_meta(ns, id, name, None).await
+    }
+
+    pub async fn update_book_group_meta(
+        &self,
+        ns: &str,
+        id: i64,
+        name: &str,
+        show: Option<bool>,
+    ) -> Result<u64> {
+        let r = if let Some(show) = show {
+            sqlx::query(
+                "UPDATE book_groups SET name = ?3, show = ?4 WHERE user_namespace = ?1 AND id = ?2",
+            )
+            .bind(ns)
+            .bind(id)
+            .bind(name)
+            .bind(show)
+            .execute(&self.pool)
+            .await?
+        } else {
             sqlx::query("UPDATE book_groups SET name = ?3 WHERE user_namespace = ?1 AND id = ?2")
                 .bind(ns)
                 .bind(id)
                 .bind(name)
                 .execute(&self.pool)
-                .await?;
+                .await?
+        };
         Ok(r.rows_affected())
     }
 
@@ -1771,6 +1792,52 @@ impl Storage {
         .bind(chrono::Utc::now().timestamp_millis())
         .execute(&self.pool)
         .await?;
+        Ok(())
+    }
+
+    /// 批量合并并写入换源候选（单 `BEGIN IMMEDIATE` 事务，避免搜索收口 200+ 次读写往返）
+    pub async fn merge_book_candidates_batch(
+        &self,
+        ns: &str,
+        entries: &[(String, Vec<crate::service::search::SearchBook>)],
+    ) -> Result<()> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut tx = self.begin_immediate().await?;
+        for (key, fresh) in entries {
+            let existing: Option<(String,)> = sqlx::query_as(
+                "SELECT candidates_json FROM book_source_candidates \
+                 WHERE user_namespace = ?1 AND book_key = ?2",
+            )
+            .bind(ns)
+            .bind(key)
+            .fetch_optional(&mut *tx)
+            .await?;
+            let mut merged = fresh.clone();
+            if let Some((old_json,)) = existing {
+                let old: Vec<crate::service::search::SearchBook> =
+                    serde_json::from_str(&old_json).unwrap_or_default();
+                for o in old {
+                    if !merged.iter().any(|n| n.origin == o.origin) {
+                        merged.push(o);
+                    }
+                }
+            }
+            let json = serde_json::to_string(&merged)?;
+            sqlx::query(
+                "INSERT OR REPLACE INTO book_source_candidates \
+                 (user_namespace, book_key, candidates_json, updated_at) VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(ns)
+            .bind(key)
+            .bind(&json)
+            .bind(now)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
         Ok(())
     }
 }

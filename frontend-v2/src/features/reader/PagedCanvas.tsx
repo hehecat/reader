@@ -1,5 +1,6 @@
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageSquare } from "lucide-react";
 import * as React from "react";
+import type { ParagraphCommentBucket } from "@/api/endpoints";
 import { cn } from "@/lib/cn";
 import { ensureReaderFontLoaded, resolveReaderFontFamily } from "@/lib/readerFonts";
 import type { InkColor, ReadingNote } from "@/stores/notes";
@@ -125,7 +126,7 @@ export function ChapterEndColophon({
     >
       <div className="flex w-full max-w-[260px] items-center gap-3">
         <span aria-hidden className="h-px flex-1 bg-line-strong/80" />
-        <span className="inline-flex items-center justify-center rounded-[4px] border border-accent/60 bg-accent-soft/45 px-2.5 py-0.5 font-serif text-[11px] font-medium tracking-[0.26em] text-accent">
+        <span className="inline-flex items-center justify-center rounded-[4px] border border-accent/60 bg-accent-soft/45 px-2.5 py-0.5 font-serif text-xs font-medium tracking-[0.26em] text-accent">
           本章完
         </span>
         <span aria-hidden className="h-px flex-1 bg-line-strong/80" />
@@ -167,12 +168,47 @@ export function ChapterEndColophon({
    PagedCanvas — Realistic Drag-to-Peel Physical Book Curl + Open-Book Spread
    ============================================================================ */
 
+export function ParagraphCommentPill({
+  count,
+  isAuthor,
+  onClick,
+}: {
+  count: number;
+  isAuthor?: boolean;
+  onClick: () => void;
+}) {
+  const label = count > 99 ? "99+" : String(count);
+  return (
+    <button
+      type="button"
+      data-no-tap="true"
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+      title={`查看本段 ${count} 条读者段评`}
+      aria-label={`查看本段 ${count} 条段评`}
+      className={cn(
+        "relative ml-1.5 inline-flex cursor-pointer items-center gap-0.5 rounded-full border px-1.5 py-0.5 align-baseline font-sans text-xs leading-none font-medium tabular-nums select-none transition-colors before:absolute before:-inset-2 before:content-['']",
+        isAuthor
+          ? "border-accent/30 bg-accent-soft/40 text-accent/90 hover:border-accent/50 hover:bg-accent-soft/75 hover:text-accent"
+          : "border-line/55 bg-subtle/45 text-ink-muted/85 hover:border-accent/40 hover:bg-accent-soft/45 hover:text-accent",
+      )}
+    >
+      <MessageSquare className="size-3 shrink-0 opacity-75" />
+      <span>{label}</span>
+    </button>
+  );
+}
+
 export interface PagedCanvasProps {
   chapterTitle: string;
   chapterIndex: number;
   totalChapters: number;
   parsed: ParsedChapter;
   notesByPara: Map<number, ReadingNote[]>;
+  commentStatsByPara?: Map<number, ParagraphCommentBucket>;
+  onOpenParagraphComments?: (paraIndex: number) => void;
   jumpSignal: JumpSignal;
   hasPrevChapter: boolean;
   hasNextChapter: boolean;
@@ -219,6 +255,8 @@ interface ChapterTrackBodyProps {
   totalChapters: number;
   parsed: ParsedChapter;
   notesByPara: Map<number, ReadingNote[]>;
+  commentStatsByPara?: Map<number, ParagraphCommentBucket>;
+  onOpenParagraphComments?: (paraIndex: number) => void;
   fontSize: number;
   paragraphGap: number;
   indentParagraph: boolean;
@@ -241,6 +279,8 @@ const ChapterTrackBody = React.memo(function ChapterTrackBody({
   totalChapters,
   parsed,
   notesByPara,
+  commentStatsByPara,
+  onOpenParagraphComments,
   fontSize,
   paragraphGap,
   indentParagraph,
@@ -265,7 +305,7 @@ const ChapterTrackBody = React.memo(function ChapterTrackBody({
         }}
         className="pt-1 pb-2"
       >
-        <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted uppercase">
+        <p className="font-mono text-xs tracking-[0.14em] text-ink-muted uppercase">
           第 {chapterIndex + 1} 章{totalChapters > 0 ? ` / ${totalChapters}` : ""}
         </p>
         <h1
@@ -312,6 +352,7 @@ const ChapterTrackBody = React.memo(function ChapterTrackBody({
         parsed.paragraphs.map((para, idx) => {
           const isTtsCurrent = ttsActive && ttsParaIndex === idx;
           const paraNotes = notesByPara.get(idx);
+          const commentBucket = commentStatsByPara?.get(idx);
           return (
             <p
               key={idx}
@@ -336,6 +377,13 @@ const ChapterTrackBody = React.memo(function ChapterTrackBody({
               )}
             >
               {renderHighlightedText(para, paraNotes)}
+              {commentBucket && commentBucket.count > 0 && onOpenParagraphComments ? (
+                <ParagraphCommentPill
+                  count={commentBucket.count}
+                  isAuthor={commentBucket.is_author_comment}
+                  onClick={() => onOpenParagraphComments(idx)}
+                />
+              ) : null}
             </p>
           );
         })
@@ -363,6 +411,8 @@ export function PagedCanvas({
   totalChapters,
   parsed,
   notesByPara,
+  commentStatsByPara,
+  onOpenParagraphComments,
   jumpSignal,
   hasPrevChapter,
   hasNextChapter,
@@ -1463,7 +1513,7 @@ export function PagedCanvas({
             ref={underLayerRef}
             aria-hidden
             style={{ display: "none" }}
-            className="pointer-events-none absolute inset-0 z-5 overflow-hidden bg-bg"
+            className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-bg"
           />
 
           {/* Layer 1: Live Interactive Reading Sheet */}
@@ -1519,6 +1569,8 @@ export function PagedCanvas({
                   totalChapters={totalChapters}
                   parsed={parsed}
                   notesByPara={notesByPara}
+                  commentStatsByPara={commentStatsByPara}
+                  onOpenParagraphComments={onOpenParagraphComments}
                   fontSize={fontSize}
                   paragraphGap={paragraphGap}
                   indentParagraph={indentParagraph}
@@ -1542,7 +1594,7 @@ export function PagedCanvas({
             ref={singlePrevTopRef}
             aria-hidden
             style={{ display: "none" }}
-            className="pointer-events-none absolute inset-0 z-15 overflow-hidden bg-bg"
+            className="pointer-events-none absolute inset-0 z-20 overflow-hidden bg-bg"
           />
 
           {/* Layer 2B: Reflected Backside Flap with Rigid-Transformed Incoming Leaf (spread mode) */}

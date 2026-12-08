@@ -5,7 +5,6 @@ import {
   BookOpen,
   Check,
   ChevronRight,
-  Clock,
   DatabaseZap,
   Download,
   File,
@@ -18,8 +17,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  Server,
-  ShieldCheck,
   Trash2,
   Type,
   Upload,
@@ -218,7 +215,7 @@ function SettingsSection({
 
 function SectionStack({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col gap-8 [&>section+section]:border-t [&>section+section]:border-line [&>section+section]:pt-8">
+    <div className="flex flex-col gap-9 [&>section+section]:border-t [&>section+section]:border-line/70 [&>section+section]:pt-9">
       {children}
     </div>
   );
@@ -228,7 +225,7 @@ function SettingsCard({ children, className }: { children: React.ReactNode; clas
   return (
     <div
       className={cn(
-        "divide-y divide-line/70 border-y border-line/70 bg-transparent md:divide-line md:overflow-hidden md:rounded-2xl md:border md:border-line md:bg-elevated",
+        "divide-y divide-line/60 bg-transparent",
         className,
       )}
     >
@@ -239,7 +236,7 @@ function SettingsCard({ children, className }: { children: React.ReactNode; clas
 
 function CardGroupLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-0.5 py-2 text-[11px] font-semibold tracking-wider text-ink-muted uppercase md:bg-subtle/35 md:px-4">
+    <p className="py-2 text-[11px] font-semibold tracking-wider text-ink-muted uppercase">
       {children}
     </p>
   );
@@ -255,7 +252,7 @@ function SettingRow({
   control: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 px-0.5 py-3.5 md:px-4">
+    <div className="flex flex-wrap items-center justify-between gap-3 py-3.5">
       <div className="min-w-0">
         <p className="text-[13px] font-medium text-ink">{title}</p>
         {desc ? <p className="mt-0.5 text-[11px] text-ink-muted">{desc}</p> : null}
@@ -445,16 +442,7 @@ export default function SettingsPage() {
 
   return (
     <PageEnter className="mx-auto w-full max-w-[1120px] px-4 pt-1 pb-14 sm:px-6 md:pt-5 lg:px-8">
-      <header className="mb-7 hidden border-b border-line pb-4 md:block">
-        <h1 className="font-serif text-2xl font-semibold tracking-tight text-ink sm:text-[26px]">
-          偏好与系统设置
-        </h1>
-        <p className="mt-1 text-xs text-ink-muted">
-          定制阅读纸张与字体、配置听书音源、管理服务端缓存与备份
-        </p>
-      </header>
-
-      {/* Mobile: sticky underline tabs + quiet section chips (z-20 above content controls, strictly below AppShell header z-30 & Popover portal z-80) */}
+      {/* Mobile: sticky underline tabs + quiet section chips */}
       <div className="sticky top-0 z-20 -mx-4 mb-5 border-b border-line bg-bg/95 px-4 pt-1 pb-2 backdrop-blur-md sm:-mx-6 sm:px-6 md:hidden">
         <div
           ref={tabStripRef}
@@ -2226,139 +2214,134 @@ function AccountSection() {
 
   return (
     <SectionStack>
-      {/* System Overview */}
-      <SettingsSection
-        id="overview"
-        title="系统概览"
-        nav="系统概览"
-        desc="当前服务端实例的运行模式、版本与在线时长"
-      >
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 tabular-nums">
-          <div className="rounded-2xl border border-line bg-elevated px-4 py-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <Server className="size-3.5" />
-              运行模式
-            </div>
-            <p className="mt-1.5 text-sm font-semibold text-ink">
-              {isMulti ? "多用户鉴权" : "单用户模式"}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-line bg-elevated px-4 py-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <ShieldCheck className="size-3.5" />
-              服务端版本
-            </div>
-            <p className="mt-1.5 font-mono text-sm font-semibold text-ink">
-              v{system?.version ?? "—"}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-line bg-elevated px-4 py-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <Clock className="size-3.5" />
-              连续运行时长
-            </div>
-            <p className="mt-1.5 text-sm font-semibold text-ink">
-              {formatUptime(system?.uptimeSeconds)}
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-line bg-elevated px-4 py-3.5">
-            <div className="flex items-center gap-1.5 text-[11px] text-ink-muted">
-              <UserCog className="size-3.5" />
-              注册上限
-            </div>
-            <p className="mt-1.5 text-sm font-semibold text-ink">
-              {isMulti ? (system && system.userLimit > 0 ? `${system.userLimit} 人` : "不限") : "单机"}
-            </p>
-          </div>
-        </div>
-      </SettingsSection>
-
-      {/* Current User Card */}
-      <SettingsSection
-        id="profile"
-        title="当前账号"
-        nav="当前账号"
-        desc="查看当前登录身份、功能权限与个人配额"
-      >
-        <SettingsCard>
-          <div className="p-5">
-            {isMulti && user ? (
-              <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-start gap-3.5">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft font-serif text-base font-semibold text-accent uppercase">
-                    {user.username.slice(0, 1)}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-base font-semibold text-ink">{user.username}</h3>
-                      <Badge tone={user.isAdmin ? "accent" : "default"}>
-                        {user.isAdmin ? "管理员" : "普通用户"}
-                      </Badge>
-                    </div>
-                    <p className="mt-1 text-xs text-ink-muted tabular-nums">
-                      创建于 {formatRelativeTime(user.createdAt) || "—"} · 最近登录{" "}
-                      {formatRelativeTime(user.lastLoginAt) || "刚刚"}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                      <Badge tone={user.enableBookSource ? "success" : "warn"}>
-                        书源 {user.enableBookSource ? "已开" : "关闭"}
-                      </Badge>
-                      <Badge tone={user.enableWebdav ? "success" : "warn"}>
-                        WebDAV {user.enableWebdav ? "已开" : "关闭"}
-                      </Badge>
-                      <Badge tone={user.enableLocalStore ? "success" : "warn"}>
-                        本地仓 {user.enableLocalStore ? "已开" : "关闭"}
-                      </Badge>
-                      <Badge>书籍上限 {user.bookLimit > 0 ? user.bookLimit : "不限"}</Badge>
-                      <Badge>书源上限 {user.bookSourceLimit > 0 ? user.bookSourceLimit : "不限"}</Badge>
-                    </div>
-                  </div>
+      {/* Identity + Borderless Tonal System Strip (zero duplication with UsersSection for admins) */}
+      <SettingsSection id="profile" title="当前账号" nav="当前账号">
+        <div className="space-y-4">
+          {isMulti && user ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-serif text-xl font-semibold tracking-tight text-ink">
+                    {user.username}
+                  </h3>
+                  <Badge tone={user.isAdmin ? "accent" : "default"}>
+                    {user.isAdmin ? "管理员" : "普通用户"}
+                  </Badge>
                 </div>
+                <p className="mt-1 text-xs text-ink-muted tabular-nums">
+                  创建于 {formatRelativeTime(user.createdAt) || "—"} · 最近登录{" "}
+                  {formatRelativeTime(user.lastLoginAt) || "刚刚"}
+                </p>
+              </div>
 
-                <ConfirmAction
-                  tone="warn"
-                  icon={<LogOut className="size-[18px]" />}
-                  title="确认退出当前账号？"
-                  description={`退出 ${user.username} 后将返回登录页。`}
-                  consequences={[
-                    "当前浏览器的本地阅读排版偏好会继续保留",
-                    "需重新登录才能访问个人书架与云端同步数据",
-                  ]}
-                  confirmLabel="退出登录"
-                  busy={loggingOut}
-                  onConfirm={handleLogout}
-                  trigger={(open) => (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      loading={loggingOut}
-                      onClick={open}
-                      className="self-start sm:self-center"
+              <ConfirmAction
+                tone="warn"
+                icon={<LogOut className="size-[18px]" />}
+                title="确认退出当前账号？"
+                description={`退出 ${user.username} 后将返回登录页。`}
+                consequences={[
+                  "当前浏览器的本地阅读排版偏好会继续保留",
+                  "需重新登录才能访问个人书架与云端同步数据",
+                ]}
+                confirmLabel="退出登录"
+                busy={loggingOut}
+                onConfirm={handleLogout}
+                trigger={(open) => (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    loading={loggingOut}
+                    onClick={open}
+                    className="text-ink-secondary hover:text-ink"
+                  >
+                    <LogOut className="size-3.5" />
+                    退出登录
+                  </Button>
+                )}
+              />
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <p className="text-sm font-medium text-ink">单用户免登模式</p>
+              <p className="text-xs leading-relaxed text-ink-muted">
+                运行在 `default` 命名空间，默认拥有全部阅读、书源、WebDAV 与管理权限。
+              </p>
+            </div>
+          )}
+
+          {/* Borderless tonal surface strip for system telemetry */}
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-subtle/50 px-5 py-3.5 sm:grid-cols-4 tabular-nums">
+            <div>
+              <dt className="text-[11px] text-ink-muted">运行模式</dt>
+              <dd className="mt-1 text-sm font-medium text-ink">
+                {isMulti ? "多用户鉴权" : "单用户模式"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-ink-muted">服务端版本</dt>
+              <dd className="mt-1 font-mono text-sm font-medium text-ink">
+                v{system?.version ?? "—"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-ink-muted">连续运行</dt>
+              <dd className="mt-1 text-sm font-medium text-ink">
+                {formatUptime(system?.uptimeSeconds)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-ink-muted">注册上限</dt>
+              <dd className="mt-1 font-mono text-sm font-medium text-ink">
+                {isMulti ? (system && system.userLimit > 0 ? `${system.userLimit} 人` : "不限") : "单机"}
+              </dd>
+            </div>
+          </dl>
+
+          {/* Show personal quota/permissions here only for non-admin users (admins see all users below) */}
+          {isMulti && user && !isAdmin ? (
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-3 pt-1 sm:grid-cols-4 tabular-nums">
+              <div>
+                <dt className="text-[11px] text-ink-muted">书籍上限</dt>
+                <dd className="mt-1 font-mono text-sm font-medium text-ink">
+                  {user.bookLimit > 0 ? `${user.bookLimit} 本` : "不限"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-[11px] text-ink-muted">书源上限</dt>
+                <dd className="mt-1 font-mono text-sm font-medium text-ink">
+                  {user.bookSourceLimit > 0 ? `${user.bookSourceLimit} 条` : "不限"}
+                </dd>
+              </div>
+              <div className="col-span-2">
+                <dt className="text-[11px] text-ink-muted">功能权限</dt>
+                <dd className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
+                  {[
+                    { label: "书源搜索", on: user.enableBookSource },
+                    { label: "WebDAV", on: user.enableWebdav },
+                    { label: "本地书仓", on: user.enableLocalStore },
+                  ].map((perm) => (
+                    <span
+                      key={perm.label}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 font-medium",
+                        perm.on ? "text-ink" : "text-ink-muted",
+                      )}
                     >
-                      <LogOut className="size-3.5" />
-                      退出登录
-                    </Button>
-                  )}
-                />
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "size-1.5 rounded-full",
+                          perm.on ? "bg-success" : "bg-ink-muted/35",
+                        )}
+                      />
+                      {perm.label}
+                    </span>
+                  ))}
+                </dd>
               </div>
-            ) : (
-              <div className="flex items-start gap-3.5">
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-subtle text-accent">
-                  <ShieldCheck className="size-5" />
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-ink">当前处于单用户免登模式</p>
-                  <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-                    服务端运行在 `default` 命名空间，已自动授予全部阅读、书源、WebDAV 与系统管理权限。如需多人隔离与账号鉴权，请在服务端配置开启多用户安全模式。
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </SettingsCard>
+            </dl>
+          ) : null}
+        </div>
       </SettingsSection>
 
       {/* Seamless Admin Users Management */}

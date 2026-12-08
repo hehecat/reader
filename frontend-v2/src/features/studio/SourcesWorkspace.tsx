@@ -7,7 +7,6 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ChevronUp,
   Code2,
   Cookie,
   Download,
@@ -59,6 +58,7 @@ import {
 } from "@/ui/Controls";
 import { Input, Textarea } from "@/ui/Input";
 import { AnimatePresence, EASE_PAPER, motion, SPRING_POP, useReducedMotion } from "@/ui/motion";
+import { Popover, PopoverItem } from "@/ui/Popover";
 import { Sheet, SheetTabPanel, SheetTabs, useSheetTabDirection } from "@/ui/Sheet";
 
 const SOURCE_INSPECTOR_TAB_ORDER = ["quick", "json", "test", "auth"] as const;
@@ -176,7 +176,6 @@ function scoreForSort(
   return stat.attempts > 0 ? stat.successRate * 0.6 : 0;
 }
 
-const COLLAPSED_GROUP_LIMIT = 8;
 
 type LatencyGrade = "fast" | "medium" | "slow";
 
@@ -396,9 +395,8 @@ export default function SourcesWorkspace() {
   const [activeGroup, setActiveGroup] = React.useState<string>(
     () => restoredUi?.activeGroup ?? "__ALL__",
   );
-  const [groupsExpanded, setGroupsExpanded] = React.useState(
-    () => restoredUi?.groupsExpanded ?? false,
-  );
+  const [groupQuery, setGroupQuery] = React.useState("");
+  const groupsExpanded = restoredUi?.groupsExpanded ?? false;
   const [sortByConfidence, setSortByConfidence] = React.useState(
     () => restoredUi?.sortByConfidence ?? false,
   );
@@ -522,27 +520,6 @@ export default function SourcesWorkspace() {
       ungrouped,
     };
   }, [sources]);
-
-  const { visibleGroups, hiddenGroupCount, canCollapseGroups } = React.useMemo(() => {
-    const all = groupsMeta.list;
-    const collapsible = all.length > COLLAPSED_GROUP_LIMIT;
-    if (groupsExpanded || !collapsible) {
-      return { visibleGroups: all, hiddenGroupCount: 0, canCollapseGroups: collapsible };
-    }
-    const base = all.slice(0, COLLAPSED_GROUP_LIMIT);
-    const activeOutside =
-      activeGroup !== "__ALL__" &&
-      activeGroup !== "__UNGROUPED__" &&
-      !base.some(([g]) => g === activeGroup)
-        ? all.find(([g]) => g === activeGroup) ?? null
-        : null;
-    const shown = activeOutside ? [...base, activeOutside] : base;
-    return {
-      visibleGroups: shown,
-      hiddenGroupCount: Math.max(0, all.length - shown.length),
-      canCollapseGroups: collapsible,
-    };
-  }, [groupsMeta.list, groupsExpanded, activeGroup]);
 
   // Filtered & sorted list
   const filteredSources = React.useMemo(() => {
@@ -890,80 +867,135 @@ export default function SourcesWorkspace() {
           </div>
         </div>
 
-        {/* Group Filter Pills (single scrollable row on mobile when collapsed, wraps smoothly when expanded or on desktop) */}
-        <div
-          className={cn(
-            "flex items-center gap-1.5",
-            groupsExpanded
-              ? "flex-wrap"
-              : "scroll-fade-x flex-nowrap overflow-x-auto pr-4 pb-0.5 no-scrollbar lg:flex-wrap lg:overflow-visible lg:pr-0 lg:pb-0",
-          )}
-        >
-          <button
-            type="button"
-            onClick={() => setActiveGroup("__ALL__")}
-            className={cn(
-              "inline-flex shrink-0 cursor-pointer items-center gap-1 border-b-2 px-1 py-1 text-xs font-medium transition-colors tabular-nums md:gap-1.5 md:rounded-full md:border md:px-2.5",
-              activeGroup === "__ALL__"
-                ? "border-accent text-accent md:bg-accent-soft"
-                : "border-transparent text-ink-secondary hover:text-ink md:border-line md:bg-elevated md:hover:border-line-strong",
-            )}
-          >
-            <span>全部分组</span>
-            <span className="text-[10px] opacity-70">{sources.length}</span>
-          </button>
-          {groupsMeta.ungrouped > 0 ? (
+        {/* Design-system Popover Group Selector (warm paper surface, searchable, zero native OS blue chrome) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+          <div className="inline-flex items-center gap-2">
+            <span>分组</span>
+            <Popover
+              align="start"
+              className="w-[260px] p-2"
+              trigger={
+                <button
+                  type="button"
+                  aria-label="按书源分组筛选"
+                  className={cn(
+                    "inline-flex h-8 max-w-[240px] cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/55",
+                    activeGroup !== "__ALL__"
+                      ? "border-accent/40 bg-accent-soft/50 font-medium text-ink"
+                      : "border-line bg-bg text-ink hover:border-line-strong hover:bg-subtle/60",
+                  )}
+                >
+                  <span className="truncate">
+                    {activeGroup === "__ALL__"
+                      ? `全部分组（${sources.length}）`
+                      : activeGroup === "__UNGROUPED__"
+                        ? `未分组（${groupsMeta.ungrouped}）`
+                        : `${activeGroup}（${groupsMeta.list.find(([g]) => g === activeGroup)?.[1] ?? 0}）`}
+                  </span>
+                  <ChevronDown className="size-3.5 shrink-0 text-ink-muted" />
+                </button>
+              }
+            >
+              {(close) => {
+                const q = groupQuery.trim().toLowerCase();
+                const filteredGroups = q
+                  ? groupsMeta.list.filter(([g]) => g.toLowerCase().includes(q))
+                  : groupsMeta.list;
+                const selectGroup = (value: string) => {
+                  setActiveGroup(value);
+                  setGroupQuery("");
+                  close();
+                };
+                return (
+                  <div className="space-y-1.5">
+                    {groupsMeta.list.length > 8 ? (
+                      <Input
+                        size="sm"
+                        value={groupQuery}
+                        onChange={(e) => setGroupQuery(e.target.value)}
+                        placeholder="筛选分组名…"
+                        leftIcon={<Search className="size-3.5" />}
+                        clearable
+                        onClear={() => setGroupQuery("")}
+                      />
+                    ) : null}
+                    <div className="max-h-72 overflow-y-auto overscroll-contain pr-0.5">
+                      {!q ? (
+                        <PopoverItem
+                          icon={
+                            activeGroup === "__ALL__" ? (
+                              <Check className="size-3.5 text-accent" />
+                            ) : (
+                              <span className="size-3.5" />
+                            )
+                          }
+                          onClick={() => selectGroup("__ALL__")}
+                        >
+                          <span className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate">全部分组</span>
+                            <span className="font-mono text-xs text-ink-muted tabular-nums">
+                              {sources.length}
+                            </span>
+                          </span>
+                        </PopoverItem>
+                      ) : null}
+                      {!q && groupsMeta.ungrouped > 0 ? (
+                        <PopoverItem
+                          icon={
+                            activeGroup === "__UNGROUPED__" ? (
+                              <Check className="size-3.5 text-accent" />
+                            ) : (
+                              <span className="size-3.5" />
+                            )
+                          }
+                          onClick={() => selectGroup("__UNGROUPED__")}
+                        >
+                          <span className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate">未分组</span>
+                            <span className="font-mono text-xs text-ink-muted tabular-nums">
+                              {groupsMeta.ungrouped}
+                            </span>
+                          </span>
+                        </PopoverItem>
+                      ) : null}
+                      {filteredGroups.map(([group, count]) => (
+                        <PopoverItem
+                          key={group}
+                          icon={
+                            activeGroup === group ? (
+                              <Check className="size-3.5 text-accent" />
+                            ) : (
+                              <span className="size-3.5" />
+                            )
+                          }
+                          onClick={() => selectGroup(group)}
+                        >
+                          <span className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate">{group}</span>
+                            <span className="font-mono text-xs text-ink-muted tabular-nums">
+                              {count}
+                            </span>
+                          </span>
+                        </PopoverItem>
+                      ))}
+                      {filteredGroups.length === 0 ? (
+                        <p className="px-2.5 py-4 text-center text-xs text-ink-muted">
+                          没有匹配的分组
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              }}
+            </Popover>
+          </div>
+          {activeGroup !== "__ALL__" ? (
             <button
               type="button"
-              onClick={() => setActiveGroup("__UNGROUPED__")}
-              className={cn(
-                "inline-flex shrink-0 cursor-pointer items-center gap-1 border-b-2 px-1 py-1 text-xs font-medium transition-colors tabular-nums md:gap-1.5 md:rounded-full md:border md:px-2.5",
-                activeGroup === "__UNGROUPED__"
-                  ? "border-accent text-accent md:bg-accent-soft"
-                  : "border-transparent text-ink-secondary hover:text-ink md:border-line md:bg-elevated md:hover:border-line-strong",
-              )}
+              onClick={() => setActiveGroup("__ALL__")}
+              className="cursor-pointer text-xs text-ink-muted transition-colors hover:text-ink"
             >
-              <span>未分组</span>
-              <span className="text-[10px] opacity-70">{groupsMeta.ungrouped}</span>
-            </button>
-          ) : null}
-          {visibleGroups.map(([group, count]) => (
-            <button
-              key={group}
-              type="button"
-              onClick={() => setActiveGroup(group)}
-              className={cn(
-                "inline-flex shrink-0 cursor-pointer items-center gap-1 border-b-2 px-1 py-1 text-xs font-medium transition-colors tabular-nums md:gap-1.5 md:rounded-full md:border md:px-2.5",
-                activeGroup === group
-                  ? "border-accent text-accent md:bg-accent-soft"
-                  : "border-transparent text-ink-secondary hover:text-ink md:border-line md:bg-elevated md:hover:border-line-strong",
-              )}
-            >
-              <span className="max-w-[140px] truncate">{group}</span>
-              <span className="text-[10px] opacity-70">{count}</span>
-            </button>
-          ))}
-          {canCollapseGroups ? (
-            <button
-              type="button"
-              aria-expanded={groupsExpanded}
-              title={`共 ${groupsMeta.list.length} 个分组`}
-              onClick={() => setGroupsExpanded((v) => !v)}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 px-1.5 py-1 text-xs font-medium text-ink-muted transition-colors tabular-nums hover:text-ink md:rounded-full md:border md:border-dashed md:border-line-strong md:bg-subtle/60 md:px-2.5 md:hover:border-accent/50"
-            >
-              {groupsExpanded ? (
-                <>
-                  <ChevronUp className="size-3.5" />
-                  <span>收起分组</span>
-                  <span className="text-[10px] opacity-70">({groupsMeta.list.length})</span>
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="size-3.5" />
-                  <span>展开其余 {hiddenGroupCount} 个</span>
-                  <span className="text-[10px] opacity-65">/ 共 {groupsMeta.list.length}</span>
-                </>
-              )}
+              清除分组筛选
             </button>
           ) : null}
         </div>
@@ -999,7 +1031,7 @@ export default function SourcesWorkspace() {
             </div>
           ) : (
             <>
-              <div className="border-y border-line/70 md:overflow-hidden md:rounded-2xl md:border md:border-line md:bg-elevated">
+              <div className="border-y border-line/70">
                 {pagedSources.map((src, index) => {
                   const stat = statMap.get(src.bookSourceUrl);
                   const inv = invalidMap.get(src.bookSourceUrl);
@@ -1008,6 +1040,23 @@ export default function SourcesWorkspace() {
                   const isActive = inspectedUrl === src.bookSourceUrl;
                   const isChecked = selectedUrls.has(src.bookSourceUrl);
                   const host = safeHost(src.bookSourceUrl);
+                  const ratePct =
+                    stat && stat.successRate != null ? Math.round(stat.successRate * 100) : null;
+                  const latencyText =
+                    stat && stat.avgLatencyMs > 0
+                      ? stat.avgLatencyMs >= 1000
+                        ? `${(stat.avgLatencyMs / 1000).toFixed(1)}s`
+                        : `${Math.round(stat.avgLatencyMs)}ms`
+                      : null;
+                  const healthDot = inv
+                    ? "bg-danger"
+                    : ratePct == null
+                      ? "bg-line-strong"
+                      : ratePct >= 80
+                        ? "bg-success"
+                        : ratePct >= 50
+                          ? "bg-warn"
+                          : "bg-danger";
 
                   return (
                     <div
@@ -1020,20 +1069,20 @@ export default function SourcesWorkspace() {
                         }
                       }}
                       className={cn(
-                        "relative flex cursor-pointer items-center gap-2.5 px-1 py-2.5 transition-colors md:px-3.5",
-                        index > 0 && "border-t border-line/70 md:border-line",
-                        !src.enabled && "opacity-75",
+                        "relative flex cursor-pointer items-center gap-3 px-2 py-2.5 transition-colors",
+                        index > 0 && "border-t border-line/60",
+                        !src.enabled && "opacity-65",
                         isActive && !multiSelect
-                          ? "bg-accent-soft/45"
+                          ? "bg-accent-soft/40"
                           : isChecked
-                            ? "bg-accent-soft/30"
-                            : "hover:bg-subtle/50",
+                            ? "bg-accent-soft/25"
+                            : "hover:bg-subtle/45",
                       )}
                     >
                       {isActive && !multiSelect ? (
                         <span
                           aria-hidden
-                          className="pointer-events-none absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-accent"
+                          className="pointer-events-none absolute inset-y-1.5 left-0 w-[2px] rounded-r-full bg-accent"
                         />
                       ) : null}
 
@@ -1048,38 +1097,18 @@ export default function SourcesWorkspace() {
                       ) : null}
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex min-w-0 items-center gap-1.5">
+                        <div className="flex min-w-0 items-center gap-2">
                           <span
                             className={cn(
-                              "truncate text-[13px] font-medium leading-snug",
+                              "truncate text-sm font-medium leading-snug",
                               src.enabled ? "text-ink" : "text-ink-muted",
                             )}
                           >
                             {src.bookSourceName || host}
                           </span>
                           {src.bookSourceType !== 0 ? (
-                            <Badge className="shrink-0 px-1.5 py-0.5 text-[10px]">
+                            <span className="shrink-0 text-xs text-ink-muted">
                               {SOURCE_TYPE_LABELS[src.bookSourceType] ?? "其他"}
-                            </Badge>
-                          ) : null}
-                          {groups[0] ? (
-                            <span className="hidden max-w-[96px] shrink-0 sm:inline-flex">
-                              <Badge className="max-w-[96px] px-1.5 py-0.5 text-[10px]">
-                                <span className="truncate">{groups[0]}</span>
-                              </Badge>
-                            </span>
-                          ) : null}
-                          {groups.length > 1 ? (
-                            <span
-                              title={groups.join(" / ")}
-                              className="hidden shrink-0 text-[10px] text-ink-muted tabular-nums sm:inline"
-                            >
-                              +{groups.length - 1}
-                            </span>
-                          ) : null}
-                          {src.published ? (
-                            <span className="shrink-0 text-[10.5px] font-medium text-accent sm:rounded-full sm:bg-accent-soft sm:px-1.5 sm:py-0.5 sm:text-[10px]">
-                              公共
                             </span>
                           ) : null}
                           {hasCookie ? (
@@ -1087,39 +1116,37 @@ export default function SourcesWorkspace() {
                               title="已保存 Cookie"
                               className="inline-flex shrink-0 items-center text-accent"
                             >
-                              <Cookie className="size-3" />
+                              <Cookie className="size-3.5" />
                             </span>
                           ) : null}
                         </div>
-                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[11px] text-ink-muted">
-                          <span className="max-w-[52%] shrink-0 truncate font-mono sm:max-w-[45%]">
-                            {host}
-                          </span>
+                        <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
+                          <span className="truncate font-mono">{host}</span>
                           {groups[0] ? (
                             <>
-                              <span className="shrink-0 opacity-50 sm:hidden">·</span>
-                              <span className="min-w-0 truncate opacity-85 sm:hidden">
-                                {groups[0]}
-                              </span>
+                              <span className="shrink-0 opacity-45">·</span>
+                              <span className="max-w-[120px] shrink-0 truncate">{groups[0]}</span>
                             </>
                           ) : null}
-                          {src.bookSourceComment ? (
+                          {src.published ? (
                             <>
-                              <span className="hidden shrink-0 opacity-50 sm:inline">·</span>
-                              <span className="hidden min-w-0 truncate opacity-85 sm:inline">
-                                {src.bookSourceComment}
-                              </span>
+                              <span className="shrink-0 opacity-45">·</span>
+                              <span className="shrink-0">公共</span>
                             </>
                           ) : null}
-                          <span className="ml-auto shrink-0 sm:hidden">
-                            <SourceHealthBadges stat={stat} invalid={inv} compact />
-                          </span>
                         </div>
                       </div>
 
-                      {/* Health & Latency Badges (Graded: 快 / 中 / 慢 / 失败, tabular-nums) */}
-                      <div className="hidden shrink-0 items-center justify-end sm:flex sm:min-w-[124px]">
-                        <SourceHealthBadges stat={stat} invalid={inv} />
+                      {/* Quiet Typographic Health Readout (single status dot + monospace numbers, zero pill clutter) */}
+                      <div className="hidden shrink-0 items-center gap-1.5 font-mono text-xs text-ink-muted tabular-nums sm:flex">
+                        <span className={cn("size-1.5 rounded-full", healthDot)} aria-hidden />
+                        <span>
+                          {inv
+                            ? "失效"
+                            : ratePct != null
+                              ? `${ratePct}%${latencyText ? ` · ${latencyText}` : ""}`
+                              : "未测"}
+                        </span>
                       </div>
 
                       <div className="shrink-0 pl-0.5">
@@ -1135,8 +1162,8 @@ export default function SourcesWorkspace() {
                 })}
               </div>
 
-              {/* Pagination Bar (flat on mobile, card on desktop) */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-ink-secondary md:rounded-2xl md:border md:border-line md:bg-elevated md:px-4 md:py-2.5">
+              {/* Quiet Borderless Pagination Bar */}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 text-xs text-ink-secondary">
                 <span className="tabular-nums">
                   共 {filteredSources.length} 个书源 · 显示 {pageStart + 1}–
                   {Math.min(pageStart + pageSize, filteredSources.length)} · 第 {safePage} /{" "}
@@ -2076,7 +2103,7 @@ function SourceInspector({
         <InspectorTabPanel active={tab === "auth"} reduced={reducedMotion} direction={inspectorTabs.direction}>
           <div className="flex flex-col gap-5">
             {/* Login form */}
-            <div className="flex flex-col gap-3 rounded-2xl border border-line bg-subtle/35 p-4">
+            <div className="flex flex-col gap-3 border-y border-line/70 py-3.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-ink">
                   <KeyRound className="size-3.5 text-accent" />
@@ -2540,7 +2567,7 @@ function ImportSourcesSheet({
               </div>
             </div>
 
-            <div className="max-h-[340px] divide-y divide-line overflow-y-auto rounded-2xl border border-line bg-elevated">
+            <div className="max-h-[340px] divide-y divide-line/70 overflow-y-auto border-y border-line/70">
               {candidates.map((src) => {
                 const isExisting = combinedExisting.has(src.bookSourceUrl);
                 const checked = pickedUrls.has(src.bookSourceUrl);

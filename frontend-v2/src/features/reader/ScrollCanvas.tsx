@@ -1,11 +1,13 @@
 import * as React from "react";
 import { Virtuoso, type VirtuosoHandle } from "react-virtuoso";
+import type { ParagraphCommentBucket } from "@/api/endpoints";
 import { cn } from "@/lib/cn";
 import { ensureReaderFontLoaded, resolveReaderFontFamily } from "@/lib/readerFonts";
 import type { ReadingNote } from "@/stores/notes";
 import { usePrefsStore } from "@/stores/prefs";
 import {
   ChapterEndColophon,
+  ParagraphCommentPill,
   renderHighlightedText,
   type JumpSignal,
   type PageProgressInfo,
@@ -18,6 +20,8 @@ export interface ScrollCanvasProps {
   totalChapters: number;
   parsed: ParsedChapter;
   notesByPara: Map<number, ReadingNote[]>;
+  commentStatsByPara?: Map<number, ParagraphCommentBucket>;
+  onOpenParagraphComments?: (paraIndex: number) => void;
   jumpSignal: JumpSignal;
   hasPrevChapter: boolean;
   hasNextChapter: boolean;
@@ -64,6 +68,8 @@ export function ScrollCanvas({
   totalChapters,
   parsed,
   notesByPara,
+  commentStatsByPara,
+  onOpenParagraphComments,
   jumpSignal,
   hasPrevChapter,
   hasNextChapter,
@@ -340,6 +346,14 @@ export function ScrollCanvas({
     onToggleHud();
   };
 
+  const handleCanvasKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      onToggleHud();
+    }
+  };
+
   const renderParagraphRow = (idx: number) => {
     const isTtsCurrent = ttsActive && ttsParaIndex === idx;
     if (parsed.kind === "html" && parsed.htmlBlocks) {
@@ -372,6 +386,7 @@ export function ScrollCanvas({
 
     const para = parsed.paragraphs[idx] ?? "";
     const paraNotes = notesByPara.get(idx);
+    const commentBucket = commentStatsByPara?.get(idx);
     return (
       <p
         key={idx}
@@ -396,6 +411,13 @@ export function ScrollCanvas({
         )}
       >
         {renderHighlightedText(para, paraNotes)}
+        {commentBucket && commentBucket.count > 0 && onOpenParagraphComments ? (
+          <ParagraphCommentPill
+            count={commentBucket.count}
+            isAuthor={commentBucket.is_author_comment}
+            onClick={() => onOpenParagraphComments(idx)}
+          />
+        ) : null}
       </p>
     );
   };
@@ -403,7 +425,7 @@ export function ScrollCanvas({
   const chapterHeader = React.useMemo(
     () => (
       <header className="pt-5 pb-5 safe-t md:pt-11">
-        <p className="font-mono text-[11px] tracking-[0.14em] text-ink-muted uppercase">
+        <p className="font-mono text-xs tracking-[0.14em] text-ink-muted uppercase">
           第 {chapterIndex + 1} 章{totalChapters > 0 ? ` / ${totalChapters}` : ""}
         </p>
         <h1
@@ -490,7 +512,14 @@ export function ScrollCanvas({
 
   if (useVirtual) {
     return (
-      <div onPointerDown={handlePointerDown} onClick={handleCanvasClick} className="h-full w-full">
+      <div
+        role="button"
+        tabIndex={0}
+        onPointerDown={handlePointerDown}
+        onClick={handleCanvasClick}
+        onKeyDown={handleCanvasKeyDown}
+        className="h-full w-full"
+      >
         <Virtuoso
           ref={virtuosoRef}
           scrollerRef={(el) => {

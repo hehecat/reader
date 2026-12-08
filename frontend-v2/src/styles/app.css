@@ -9,6 +9,15 @@
    - glass：浮层玻璃态；popover：实底浮层（菜单/下拉，保证文字可读）
    ========================================================================== */
 
+:root {
+  /* 5-tier semantic z-index scale (Tailwind: z-20 / z-30 / z-40 / z-50 / z-[70]) */
+  --z-sticky: 20;
+  --z-nav: 30;
+  --z-overlay: 40;
+  --z-modal: 50;
+  --z-toast: 70;
+}
+
 :root,
 [data-paper="paper"] {
   color-scheme: light;
@@ -118,7 +127,7 @@
   --bg-hover: #d3e4d6;
   --ink: #223529;
   --ink-secondary: #435e4d;
-  --ink-muted: #62806d;
+  --ink-muted: #526e5c;
   --line: #cee0d1;
   --line-strong: #b4cdb9;
   --accent: #2e6b4c;

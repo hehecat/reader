@@ -75,6 +75,31 @@ pub async fn to_webp_async(bytes: Vec<u8>, quality: u8) -> Option<Vec<u8>> {
         .flatten()
 }
 
+/// 通过 ISO BMFF `ftyp` 魔数判断是否为 HEIC/HEIF 图片（不依赖扩展名或 Content-Type）
+pub fn is_heif_bytes(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[4..8] != b"ftyp" {
+        return false;
+    }
+    let major = &bytes[8..12];
+    if matches!(
+        major,
+        b"heic" | b"heix" | b"hevc" | b"hevx" | b"mif1" | b"msf1" | b"heim" | b"heis"
+    ) {
+        return true;
+    }
+    // 兼容品牌列表（ftyp box 头部为 4B size + 4B "ftyp" + 4B major + 4B minor + 4B*N compat）
+    let box_len = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]) as usize;
+    let end = box_len.min(bytes.len()).min(64);
+    if end >= 20 {
+        for chunk in bytes[16..end].chunks_exact(4) {
+            if matches!(chunk, b"heic" | b"heix" | b"hevc" | b"hevx") {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// 是否 HEIC/HEIF 封面：扩展名或 Content-Type 任一命中即需转码。
 /// 两者都不可靠（源 URL 可能无扩展名、Content-Type 可能是 octet-stream），
 /// 任一命中即转 —— 转码失败由调用方降级，不会因此毁掉封面。
@@ -91,10 +116,27 @@ pub fn is_heif(ext: &str, content_type: Option<&str>) -> bool {
         .unwrap_or(false)
 }
 
+/// 综合 URL 路径、Content-Type 与字节魔数判断是否为 HEIC/HEIF
+pub fn is_heif_payload(url: &str, content_type: Option<&str>, bytes: &[u8]) -> bool {
+    if is_heif_bytes(bytes) {
+        return true;
+    }
+    let path_ext = url
+        .split('?')
+        .next()
+        .unwrap_or(url)
+        .rsplit('.')
+        .next()
+        .unwrap_or("");
+    is_heif(path_ext, content_type)
+}
+
 /// HEIC/HEIF 字节 → JPEG 字节（质量 82）。阻塞（外部进程 + 临时文件 IO），
-/// 调用方应走 `spawn_blocking`。`heif-convert` 缺失或失败 → None。
+/// 调用方应走 `spawn_blocking`。依次尝试 `heif-convert`（Linux/Docker）、
+/// `sips`（macOS 内置）、`ffmpeg`（通用兜底），全部不可用或失败返回 None。
 pub fn heif_to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     use std::io::Write;
+    use std::process::{Command, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
     static TMP_SEQ: AtomicU64 = AtomicU64::new(0);
     let stamp = std::time::SystemTime::now()
@@ -104,7 +146,7 @@ pub fn heif_to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
     let seq = TMP_SEQ.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir();
     let input = dir.join(format!(
-        "reader-cover-{}-{stamp}-{seq}.heic",
+        "reader-heif-{}-{stamp}-{seq}.heic",
         std::process::id()
     ));
     let output = input.with_extension("jpg");
@@ -112,27 +154,79 @@ pub fn heif_to_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
         let mut file = std::fs::File::create(&input).ok()?;
         file.write_all(bytes).ok()?;
         drop(file);
-        let status = std::process::Command::new("heif-convert")
-            .arg("-q")
-            .arg("82")
-            .arg(&input)
-            .arg(&output)
-            .status()
-            .ok()?;
-        if !status.success() {
-            tracing::debug!("heif-convert 退出码异常: {status}");
-            return None;
+
+        let try_cmd = |cmd: &mut Command| -> Option<Vec<u8>> {
+            let status = cmd
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .ok()?;
+            if !status.success() {
+                return None;
+            }
+            let data = std::fs::read(&output).ok()?;
+            if data.is_empty() {
+                None
+            } else {
+                Some(data)
+            }
+        };
+
+        // 1. Linux/Docker: libheif-examples (`heif-convert`)
+        if let Some(data) = try_cmd(
+            Command::new("heif-convert")
+                .arg("-q")
+                .arg("82")
+                .arg(&input)
+                .arg(&output),
+        ) {
+            return Some(data);
         }
-        let data = std::fs::read(&output).ok()?;
-        if data.is_empty() {
-            None
-        } else {
-            Some(data)
+
+        // 2. macOS 内置: `sips`
+        #[cfg(target_os = "macos")]
+        if let Some(data) = try_cmd(
+            Command::new("sips")
+                .arg("-s")
+                .arg("format")
+                .arg("jpeg")
+                .arg("-s")
+                .arg("formatOptions")
+                .arg("82")
+                .arg(&input)
+                .arg("--out")
+                .arg(&output),
+        ) {
+            return Some(data);
         }
+
+        // 3. 通用兜底: `ffmpeg`
+        try_cmd(
+            Command::new("ffmpeg")
+                .arg("-y")
+                .arg("-loglevel")
+                .arg("error")
+                .arg("-i")
+                .arg(&input)
+                .arg("-frames:v")
+                .arg("1")
+                .arg("-q:v")
+                .arg("4")
+                .arg(&output),
+        )
     })();
     let _ = std::fs::remove_file(&input);
     let _ = std::fs::remove_file(&output);
     result
+}
+
+/// 异步 HEIC/HEIF → JPEG 转码（下沉到 Tokio 阻塞线程池）
+pub async fn heif_to_jpeg_async(bytes: Vec<u8>) -> Option<Vec<u8>> {
+    tokio::task::spawn_blocking(move || heif_to_jpeg(&bytes))
+        .await
+        .ok()
+        .flatten()
 }
 
 /// 封面归一入口：返回 (最终扩展名, 最终字节)。无需转码时原样返回；

@@ -4,8 +4,9 @@
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, Result};
 use boa_engine::object::builtins::JsArray;
@@ -68,6 +69,27 @@ pub(super) struct JsBridgeInner {
     pub(super) java_vars: Mutex<HashMap<String, String>>,
     /// `java.setContent` 设置的当前解析文档（`java.getString/getElements` 的解析源）
     pub(super) doc: Mutex<Option<String>>,
+    /// 单源桥接累计截止时刻（搜索场景封顶，防坏源循环 `java.ajax` 拖死窗口）
+    pub(super) bridge_deadline: Option<Instant>,
+    /// 外部异步取消信号（搜索超时/SSE 断连时由 `JsCancelGuard` 置位，尽快中止桥接等待）
+    pub(super) cancelled: Arc<AtomicBool>,
+}
+
+/// 异步任务 Drop 时自动置位 JS 桥接取消标记
+pub struct JsCancelGuard {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl Drop for JsCancelGuard {
+    fn drop(&mut self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+}
+
+impl JsBridgeInner {
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Ordering::Acquire)
+    }
 }
 
 /// 手动 Clone（Mutex 无 Clone——快照当前内容；`Arc::try_unwrap` 多引用兜底路径用）
@@ -87,6 +109,8 @@ impl Clone for JsBridgeInner {
             headers: lock(&self.headers),
             java_vars: lock(&self.java_vars),
             doc: Mutex::new(self.doc.lock().unwrap_or_else(|e| e.into_inner()).clone()),
+            bridge_deadline: self.bridge_deadline,
+            cancelled: Arc::clone(&self.cancelled),
         }
     }
 }
@@ -106,6 +130,8 @@ impl JsBridge {
                 headers: Mutex::new(HashMap::new()),
                 java_vars: Mutex::new(HashMap::new()),
                 doc: Mutex::new(None),
+                bridge_deadline: None,
+                cancelled: Arc::new(AtomicBool::new(false)),
             }),
         }
     }
@@ -134,6 +160,21 @@ impl JsBridge {
         inner.ns = ns.into();
         self.inner = Arc::new(inner);
         self
+    }
+
+    /// 限制该 bridge 生命周期内全部桥接调用的累计墙钟预算（搜索热路径防坏源循环重试）
+    pub fn with_bridge_budget(mut self, budget: Duration) -> Self {
+        let mut inner = (*self.inner).clone();
+        inner.bridge_deadline = Some(Instant::now() + budget);
+        self.inner = Arc::new(inner);
+        self
+    }
+
+    /// 绑定异步取消守卫：调用方 future 被超时或断连 drop 时立即通知桥接层中止等待
+    pub fn cancel_on_drop(&self) -> JsCancelGuard {
+        JsCancelGuard {
+            cancelled: Arc::clone(&self.inner.cancelled),
+        }
     }
 
     /// 用户命名空间
@@ -212,16 +253,76 @@ pub(super) fn map_js_error(e: boa_engine::JsError) -> anyhow::Error {
     }
 }
 
+thread_local! {
+    static IN_BLOCKING_BOUNDARY: Cell<bool> = const { Cell::new(false) };
+}
+
 /// 异步安全阻塞边界：处于 Tokio 多线程运行时工作线程时自动套一层 `block_in_place`，
-/// 避免重度桥接求值或同步等待阻塞调度器；处于 current_thread（如 `#[tokio::test]`）
-/// 或非 Tokio 线程时直接同步执行，不触发 panic。
+/// 避免重度桥接求值或同步等待阻塞调度器；已处于 `spawn_blocking` / 嵌套阻塞边界、
+/// current_thread（如 `#[tokio::test]`）或非 Tokio 线程时直接同步执行，不触发 panic。
 fn run_in_blocking_boundary<R>(f: impl FnOnce() -> R) -> R {
+    if IN_BLOCKING_BOUNDARY.with(Cell::get) {
+        return f();
+    }
     match tokio::runtime::Handle::try_current() {
         Ok(handle) if handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread => {
-            tokio::task::block_in_place(f)
+            struct ResetGuard;
+            impl Drop for ResetGuard {
+                fn drop(&mut self) {
+                    IN_BLOCKING_BOUNDARY.with(|c| c.set(false));
+                }
+            }
+            tokio::task::block_in_place(|| {
+                IN_BLOCKING_BOUNDARY.with(|c| c.set(true));
+                let _g = ResetGuard;
+                f()
+            })
         }
         _ => f(),
     }
+}
+
+/// 将同步 JS 求值/HTML 规则解析移至 `tokio::task::spawn_blocking` 线程池，
+/// 使外层 `tokio::time::timeout` 与 SSE 窗口/断连取消能够立即生效而不被同步 JS 卡住。
+pub(crate) async fn run_blocking_js<R: Send + 'static>(
+    f: impl FnOnce() -> R + Send + 'static,
+) -> Result<R> {
+    let scoped = crate::storage::current_task_storage();
+    tokio::task::spawn_blocking(move || {
+        struct ResetGuard;
+        impl Drop for ResetGuard {
+            fn drop(&mut self) {
+                IN_BLOCKING_BOUNDARY.with(|c| c.set(false));
+            }
+        }
+        IN_BLOCKING_BOUNDARY.with(|c| c.set(true));
+        let _g = ResetGuard;
+        crate::storage::with_blocking_task_storage(scoped, f)
+    })
+    .await
+    .map_err(|e| anyhow!("JS blocking task 异常退出: {e}"))
+}
+
+/// 带桥接总预算与外部取消感知的同步等待入口（供 `bridge_net` 等书源桥接调用）
+pub(super) fn block_on_bridge<T: Send + 'static>(
+    inner: &JsBridgeInner,
+    fut: impl Future<Output = Result<T>> + Send + 'static,
+    what: &str,
+) -> Result<T> {
+    if inner.is_cancelled() {
+        return Err(anyhow!("{what} 已取消"));
+    }
+    let timeout = match inner.bridge_deadline {
+        Some(dl) => {
+            let rem = dl.saturating_duration_since(Instant::now());
+            if rem.is_zero() {
+                return Err(anyhow!("{what} 超出本源桥接总预算"));
+            }
+            BRIDGE_WAIT_TIMEOUT.min(rem)
+        }
+        None => BRIDGE_WAIT_TIMEOUT,
+    };
+    block_on_task_cancellable(fut, timeout, Some(&inner.cancelled), what)
 }
 
 /// 同步等待异步任务结果（boa 引擎为同步调用环境；`java.ajax`/`java.startBrowserAwait`
@@ -238,9 +339,81 @@ pub(crate) fn block_on_task<T: Send + 'static>(
     timeout: Duration,
     what: &str,
 ) -> Result<T> {
-    let what = what.to_string();
-    let what_msg = what.clone();
-    let (tx, rx) = std::sync::mpsc::channel::<Result<T>>();
+    block_on_task_cancellable(fut, timeout, None, what)
+}
+
+fn recv_with_cancel<T>(
+    rx: &std::sync::mpsc::Receiver<Result<T>>,
+    timeout: Duration,
+    cancelled: Option<&AtomicBool>,
+) -> std::result::Result<Result<T>, &'static str> {
+    let Some(flag) = cancelled else {
+        return match rx.recv_timeout(timeout) {
+            Ok(r) => Ok(r),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err("timeout"),
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err("disconnected"),
+        };
+    };
+    let deadline = Instant::now() + timeout;
+    loop {
+        if flag.load(Ordering::Acquire) {
+            return Err("cancelled");
+        }
+        let rem = deadline.saturating_duration_since(Instant::now());
+        if rem.is_zero() {
+            return Err("timeout");
+        }
+        let slice = rem.min(Duration::from_millis(150));
+        match rx.recv_timeout(slice) {
+            Ok(r) => return Ok(r),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => return Err("disconnected"),
+        }
+    }
+}
+
+fn block_on_task_cancellable<T: Send + 'static>(
+    fut: impl Future<Output = Result<T>> + Send + 'static,
+    timeout: Duration,
+    cancelled: Option<&AtomicBool>,
+    what: &str,
+) -> Result<T> {
+    if cancelled.is_some_and(|f| f.load(Ordering::Acquire)) {
+        return Err(anyhow!("{what} 已取消"));
+    }
+    let what_msg = what.to_string();
+    let (tx, rx) = std::sync::mpsc::sync_channel::<Result<T>>(1);
+    let mt_handle = tokio::runtime::Handle::try_current()
+        .ok()
+        .filter(|h| h.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
+
+    if let Some(handle) = mt_handle {
+        // 复用主多线程 Tokio runtime：避免临时 current_thread runtime 退出时丢弃
+        // sqlx PoolConnection::return_to_pool() 与 hyper 连接调度任务导致连接池抖动/泄漏；
+        // 超时或取消后显式 abort 后台任务，防止继续占用连接或网络资源。
+        let scoped = crate::storage::current_task_storage();
+        let jh = handle.spawn(async move {
+            let res = match scoped {
+                Some(st) => crate::storage::scope_task_storage(st, fut).await,
+                None => fut.await,
+            };
+            let _ = tx.send(res);
+        });
+        let waited = run_in_blocking_boundary(|| recv_with_cancel(&rx, timeout, cancelled));
+        return match waited {
+            Ok(r) => r,
+            Err("cancelled") => {
+                jh.abort();
+                Err(anyhow!("{what} 已取消"))
+            }
+            Err("timeout") => {
+                jh.abort();
+                Err(anyhow!("{what} 超时（{}s）", timeout.as_secs()))
+            }
+            Err(_) => Err(anyhow!("{what} worker 异常退出")),
+        };
+    }
+
     std::thread::Builder::new()
         .name(format!("reader-js-{what}"))
         .spawn(move || {
@@ -257,15 +430,12 @@ pub(crate) fn block_on_task<T: Send + 'static>(
             let _ = tx.send(rt.block_on(fut));
         })
         .map_err(|e| anyhow!("{what} worker 线程创建失败: {e}"))?;
-    let waited = run_in_blocking_boundary(|| rx.recv_timeout(timeout));
+    let waited = run_in_blocking_boundary(|| recv_with_cancel(&rx, timeout, cancelled));
     match waited {
         Ok(r) => r,
-        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
-            Err(anyhow!("{what} 超时（{}s）", timeout.as_secs()))
-        }
-        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
-            Err(anyhow!("{what} worker 异常退出"))
-        }
+        Err("cancelled") => Err(anyhow!("{what} 已取消")),
+        Err("timeout") => Err(anyhow!("{what} 超时（{}s）", timeout.as_secs())),
+        Err(_) => Err(anyhow!("{what} worker 异常退出")),
     }
 }
 

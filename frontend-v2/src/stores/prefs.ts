@@ -34,6 +34,7 @@ export interface PrefsState {
   ttsVoice: string;
   ttsRate: number;
   ttsAutoNext: boolean;
+  showParagraphComments: boolean;
 
   setTheme: (theme: PaperTheme) => void;
   setFontFamily: (font: ReaderFont) => void;
@@ -55,6 +56,7 @@ export interface PrefsState {
   setTtsVoice: (voice: string) => void;
   setTtsRate: (rate: number) => void;
   setTtsAutoNext: (v: boolean) => void;
+  setShowParagraphComments: (v: boolean) => void;
   resetTypography: () => void;
 }
 
@@ -83,6 +85,7 @@ export const usePrefsStore = create<PrefsState>()(
       ttsVoice: "",
       ttsRate: 1.0,
       ttsAutoNext: true,
+      showParagraphComments: true,
 
       setTheme: (theme) => set({ theme }),
       setFontFamily: (fontFamily) => set({ fontFamily }),
@@ -112,6 +115,7 @@ export const usePrefsStore = create<PrefsState>()(
       setTtsVoice: (ttsVoice) => set({ ttsVoice }),
       setTtsRate: (rate) => set({ ttsRate: Math.min(2.0, Math.max(0.6, Math.round(rate * 10) / 10)) }),
       setTtsAutoNext: (ttsAutoNext) => set({ ttsAutoNext }),
+      setShowParagraphComments: (showParagraphComments) => set({ showParagraphComments }),
       resetTypography: () => set({ ...TYPOGRAPHY_DEFAULTS }),
     }),
     {

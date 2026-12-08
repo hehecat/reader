@@ -181,8 +181,21 @@ impl ImageCache {
                 return Ok((bytes, Some(ct.to_string()), 200, true));
             }
         }
-        let result =
+        let mut result =
             crate::service::crawler::fetch_image(ns, url, referer, timeout_secs, max_bytes).await;
+        // 浏览器普遍不支持 HEIC/HEIF（番茄段评配图/封面常见）：落盘前统一转为 JPEG 并缓存，后续零开销命中
+        if let Ok((bytes, content_type, status)) = &mut result {
+            if *status == 200
+                && crate::service::imaging::is_heif_payload(url, content_type.as_deref(), bytes)
+            {
+                if let Some(jpeg) =
+                    crate::service::imaging::heif_to_jpeg_async(bytes.clone()).await
+                {
+                    *bytes = jpeg;
+                    *content_type = Some("image/jpeg".to_string());
+                }
+            }
+        }
         if self.max_bytes > 0 {
             if let Ok((bytes, content_type, status)) = &result {
                 if *status == 200 {

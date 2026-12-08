@@ -41,9 +41,16 @@ const SPINE_GROOVE =
 const COVER_SHEEN =
   "linear-gradient(180deg, rgba(255,255,255,0.10) 0%, transparent 22%, transparent 78%, rgba(0,0,0,0.10) 100%)";
 
+export interface BookCoverFallback {
+  src?: string | null;
+  referer?: string;
+}
+
 export interface BookCoverProps {
   src?: string | null;
   referer?: string;
+  /** 多源聚合时的备选封面列表：主封面加载失败时依次兜底 */
+  fallbackSources?: ReadonlyArray<BookCoverFallback>;
   title: string;
   author?: string | null;
   intro?: string | null;
@@ -55,6 +62,7 @@ export interface BookCoverProps {
 export function BookCover({
   src,
   referer,
+  fallbackSources,
   title,
   author,
   intro,
@@ -62,12 +70,39 @@ export function BookCover({
   pageEdges = false,
   className,
 }: BookCoverProps) {
-  const resolvedSrc = React.useMemo(() => resolveImageUrl(src, referer), [src, referer]);
-  const [failedUrl, setFailedUrl] = React.useState<string | null>(null);
+  const candidates = React.useMemo(() => {
+    const urls: string[] = [];
+    const pushUnique = (u: string | null | undefined) => {
+      if (u && !urls.includes(u)) urls.push(u);
+    };
+    pushUnique(resolveImageUrl(src, referer));
+    if (fallbackSources) {
+      for (const item of fallbackSources) {
+        pushUnique(resolveImageUrl(item.src, item.referer));
+      }
+    }
+    return urls;
+  }, [src, referer, fallbackSources]);
+
+  const candidatesKey = candidates.join("\n");
+  const [candidateIdx, setCandidateIdx] = React.useState(0);
   const [loadedUrl, setLoadedUrl] = React.useState<string | null>(null);
   const [hovering, setHovering] = React.useState(false);
   const imgRef = React.useRef<HTMLImageElement>(null);
   const reduced = useReducedMotion();
+
+  React.useEffect(() => {
+    setCandidateIdx(0);
+  }, [candidatesKey]);
+
+  const resolvedSrc = candidates[candidateIdx] ?? null;
+
+  const advanceCandidate = React.useCallback(
+    (failed: string) => {
+      setCandidateIdx((idx) => (candidates[idx] === failed ? idx + 1 : idx));
+    },
+    [candidates],
+  );
 
   // 浏览器内存缓存命中时，确保同步完成的封面立即可见
   React.useEffect(() => {
@@ -76,11 +111,11 @@ export function BookCover({
     if (img.naturalWidth >= 8 && img.naturalHeight >= 8) {
       setLoadedUrl(resolvedSrc);
     } else if (img.naturalWidth === 0) {
-      setFailedUrl(resolvedSrc);
+      advanceCandidate(resolvedSrc);
     }
-  }, [resolvedSrc]);
+  }, [resolvedSrc, advanceCandidate]);
 
-  const showFallback = !resolvedSrc || failedUrl === resolvedSrc;
+  const showFallback = !resolvedSrc;
   const isLoaded = Boolean(resolvedSrc && loadedUrl === resolvedSrc);
   const isLoading = Boolean(resolvedSrc) && !showFallback && !isLoaded;
   const authorText = author?.trim() ?? "";
@@ -154,7 +189,7 @@ export function BookCover({
             </div>
 
             {introText ? (
-              <p className="relative hidden line-clamp-3 font-serif text-[10.5px] leading-snug text-white/72 @[124px]:block">
+              <p className="relative hidden line-clamp-3 font-serif text-xs leading-snug text-white/72 @[124px]:block">
                 {introText}
               </p>
             ) : (
@@ -182,12 +217,12 @@ export function BookCover({
             onLoad={(e) => {
               const img = e.currentTarget;
               if (img.naturalWidth < 8 || img.naturalHeight < 8) {
-                setFailedUrl(resolvedSrc);
+                advanceCandidate(resolvedSrc);
               } else {
                 setLoadedUrl(resolvedSrc);
               }
             }}
-            onError={() => setFailedUrl(resolvedSrc)}
+            onError={() => advanceCandidate(resolvedSrc)}
             className={cn(
               "pointer-events-none absolute inset-0 size-full object-cover transition-[opacity,filter,transform] duration-500 ease-out",
               isLoaded ? "scale-100 opacity-100 blur-0" : "scale-[1.03] opacity-0 blur-[6px]",

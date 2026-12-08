@@ -2360,7 +2360,7 @@ function DebugResultPanel({
       : null;
 
   return (
-    <div className="flex flex-col gap-2.5 rounded-2xl border border-line bg-subtle/30 p-3.5">
+    <div className="flex flex-col gap-2.5 border-y border-line/70 py-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ListTree className="size-4 text-accent" />

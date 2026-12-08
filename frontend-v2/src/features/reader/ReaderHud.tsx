@@ -171,6 +171,7 @@ export function ReaderHud({
   const spreadMode = usePrefsStore((s) => s.spreadMode);
   const pageTurnMode = usePrefsStore((s) => s.pageTurnMode);
   const autoScrollSpeed = usePrefsStore((s) => s.autoScrollSpeed);
+  const showParagraphComments = usePrefsStore((s) => s.showParagraphComments);
 
   const setTheme = usePrefsStore((s) => s.setTheme);
   const setFontFamily = usePrefsStore((s) => s.setFontFamily);
@@ -184,6 +185,7 @@ export function ReaderHud({
   const setSpreadMode = usePrefsStore((s) => s.setSpreadMode);
   const setPageTurnMode = usePrefsStore((s) => s.setPageTurnMode);
   const setAutoScrollSpeed = usePrefsStore((s) => s.setAutoScrollSpeed);
+  const setShowParagraphComments = usePrefsStore((s) => s.setShowParagraphComments);
   const resetTypography = usePrefsStore((s) => s.resetTypography);
 
   const reduced = useReducedMotion();
@@ -260,7 +262,7 @@ export function ReaderHud({
       <div
         aria-hidden={hudOpen}
         className={cn(
-          "pointer-events-none fixed inset-x-0 top-0 z-20 hidden items-center justify-between gap-4 px-7 pt-2.5 text-[11px] tracking-wide text-ink-muted/65 transition-opacity duration-250 safe-t md:flex",
+          "pointer-events-none fixed inset-x-0 top-0 z-20 hidden items-center justify-between gap-4 px-7 pt-2.5 text-xs tracking-wide text-ink-muted/65 transition-opacity duration-250 safe-t md:flex",
           hudOpen ? "opacity-0" : "opacity-100",
         )}
       >
@@ -274,7 +276,7 @@ export function ReaderHud({
       <div
         aria-hidden={hudOpen}
         className={cn(
-          "pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 px-3.5 pb-1.5 text-[10.5px] tabular-nums text-ink-muted/65 transition-opacity duration-250 safe-b md:px-7 md:pb-2 md:text-[11px]",
+          "pointer-events-none fixed inset-x-0 bottom-0 z-20 flex items-center justify-between gap-3 px-3.5 pb-1.5 text-xs tabular-nums text-ink-muted/65 transition-opacity duration-250 safe-b md:px-7 md:pb-2",
           hudOpen ? "opacity-0" : "opacity-100",
         )}
       >
@@ -318,23 +320,23 @@ export function ReaderHud({
             className="surface-glass fixed right-4 bottom-8 z-30 flex items-center gap-1 rounded-full py-1 pr-1.5 pl-2.5 text-xs safe-b sm:right-6"
           >
             <span className="size-1.5 animate-pulse rounded-full bg-accent" />
-            <span className="mr-1 text-[11px] text-ink-secondary">自动滚屏</span>
+            <span className="mr-1 text-xs text-ink-secondary">自动滚屏</span>
             <button
               type="button"
               aria-label="减慢滚屏速度"
               onClick={() => setAutoScrollSpeed(autoScrollSpeed - 10)}
-              className="flex size-6 cursor-pointer items-center justify-center rounded-full text-ink-secondary hover:bg-subtle hover:text-ink"
+              className="relative flex size-7 cursor-pointer items-center justify-center rounded-full text-ink-secondary hover:bg-subtle hover:text-ink before:absolute before:-inset-2 before:content-['']"
             >
               <Minus className="size-3" />
             </button>
-            <span className="w-7 text-center font-mono text-[11px] tabular-nums text-ink">
+            <span className="w-7 text-center font-mono text-xs tabular-nums text-ink">
               {autoScrollSpeed}
             </span>
             <button
               type="button"
               aria-label="加快滚屏速度"
               onClick={() => setAutoScrollSpeed(autoScrollSpeed + 10)}
-              className="flex size-6 cursor-pointer items-center justify-center rounded-full text-ink-secondary hover:bg-subtle hover:text-ink"
+              className="relative flex size-7 cursor-pointer items-center justify-center rounded-full text-ink-secondary hover:bg-subtle hover:text-ink before:absolute before:-inset-2 before:content-['']"
             >
               <Plus className="size-3" />
             </button>
@@ -342,7 +344,7 @@ export function ReaderHud({
               type="button"
               aria-label="停止自动滚屏"
               onClick={onToggleAutoScroll}
-              className="ml-0.5 flex size-6 cursor-pointer items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent hover:text-accent-ink"
+              className="relative ml-0.5 flex size-7 cursor-pointer items-center justify-center rounded-full bg-accent-soft text-accent hover:bg-accent hover:text-accent-ink before:absolute before:-inset-2 before:content-['']"
             >
               <Square className="size-2.5 fill-current" />
             </button>
@@ -369,7 +371,7 @@ export function ReaderHud({
                 <button
                   type="button"
                   onClick={onBack}
-                  className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-xs font-medium text-ink transition-colors hover:bg-subtle sm:px-2.5"
+                  className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-medium text-ink transition-colors hover:bg-subtle before:absolute before:-inset-1 before:content-[''] sm:px-3"
                 >
                   <ArrowLeft className="size-3.5" />
                   <span>{backLabel}</span>
@@ -382,13 +384,13 @@ export function ReaderHud({
                   type="button"
                   onClick={onOpenInspector}
                   title="查看书籍详情与换源"
-                  className="hidden min-w-0 max-w-[460px] cursor-pointer items-baseline gap-2 rounded-full px-2.5 py-1 text-left transition-colors hover:bg-subtle md:inline-flex"
+                  className="hidden min-w-0 max-w-[460px] cursor-pointer items-baseline gap-2 rounded-full px-2.5 py-1.5 text-left transition-colors hover:bg-subtle md:inline-flex"
                 >
                   <span className="shrink-0 truncate font-serif text-[13px] font-semibold text-ink">
                     {bookName || "未命名书籍"}
                   </span>
                   {chapterTitle ? (
-                    <span className="min-w-0 truncate text-[11.5px] text-ink-muted">
+                    <span className="min-w-0 truncate text-xs text-ink-muted">
                       {chapterTitle}
                     </span>
                   ) : null}
@@ -406,13 +408,13 @@ export function ReaderHud({
                   {bookName || "未命名书籍"}
                 </p>
                 {chapterTitle ? (
-                  <p className="truncate text-[10px] leading-tight text-ink-muted">
+                  <p className="truncate text-xs leading-tight text-ink-muted">
                     {chapterTitle}
                   </p>
                 ) : null}
               </button>
 
-              {/* Right actions: bookmark + shelf on all screens; direct tools on desktop */}
+              {/* Right actions: bookmark + shelf (secondary tools live in More overflow) */}
               <div className="flex shrink-0 items-center gap-1 md:gap-1.5">
                 <IconButton
                   size="sm"
@@ -431,7 +433,7 @@ export function ReaderHud({
                   disabled={savingShelf}
                   onClick={isInShelf ? onOpenInspector : onToggleShelf}
                   className={cn(
-                    "inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 text-[11px] font-medium transition-all active:scale-95 disabled:opacity-50 sm:px-2.5",
+                    "relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs font-medium transition-all active:scale-95 disabled:opacity-50 before:absolute before:-inset-y-1 before:inset-x-0 before:content-[''] sm:px-3",
                     isInShelf
                       ? "bg-accent-soft text-accent hover:bg-accent/18"
                       : "bg-accent text-accent-ink shadow-xs hover:brightness-110",
@@ -451,51 +453,6 @@ export function ReaderHud({
                     </>
                   )}
                 </button>
-
-                {/* Desktop direct toolbar buttons (no burying in More menu) */}
-                <div className="hidden items-center gap-0.5 pl-1 md:flex">
-                  <span aria-hidden className="mr-1 h-4 w-px bg-line-strong" />
-                  <IconButton
-                    size="sm"
-                    aria-label="换源与书籍详情"
-                    title="换源与书籍详情"
-                    onClick={onOpenInspector}
-                  >
-                    <ArrowLeftRight className="size-3.5" />
-                  </IconButton>
-                  <IconButton
-                    size="sm"
-                    aria-label="重新拉取本章"
-                    title="重新拉取本章"
-                    onClick={onRefreshChapter}
-                  >
-                    <RefreshCw className="size-3.5" />
-                  </IconButton>
-                  <IconButton
-                    size="sm"
-                    active={isFullscreen}
-                    aria-label={isFullscreen ? "退出全屏" : "全屏沉浸"}
-                    title={isFullscreen ? "退出全屏 (F)" : "全屏沉浸 (F)"}
-                    onClick={onToggleFullscreen}
-                  >
-                    {isFullscreen ? (
-                      <Minimize2 className="size-3.5" />
-                    ) : (
-                      <Maximize2 className="size-3.5" />
-                    )}
-                  </IconButton>
-                  {onOpenShortcuts ? (
-                    <IconButton
-                      size="sm"
-                      active={shortcutsOpen}
-                      aria-label="键盘快捷键一览"
-                      title="键盘快捷键 (?)"
-                      onClick={onOpenShortcuts}
-                    >
-                      <Keyboard className="size-3.5" />
-                    </IconButton>
-                  ) : null}
-                </div>
               </div>
             </div>
           </motion.header>
@@ -532,7 +489,7 @@ export function ReaderHud({
                   }}
                   className="surface-glass pointer-events-none absolute -top-17 z-40 w-[min(86vw,296px)] -translate-x-1/2 rounded-2xl px-3.5 py-2"
                 >
-                  <div className="flex items-center justify-between gap-2 text-[10px] tabular-nums">
+                  <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
                     <span className="inline-flex items-center rounded-full bg-accent-soft px-2 py-0.5 font-mono font-semibold text-accent">
                       第 {scrubIndex + 1} / {chapters.length} 章
                     </span>
@@ -588,7 +545,7 @@ export function ReaderHud({
                               <button
                                 type="button"
                                 onClick={arm}
-                                className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[11px] text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+                                className="relative inline-flex h-9 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs text-ink-muted transition-colors hover:bg-subtle hover:text-ink before:absolute before:-inset-1 before:content-['']"
                               >
                                 <RotateCcw className="size-3" />
                                 <span>恢复默认</span>
@@ -664,7 +621,7 @@ export function ReaderHud({
 
                       {/* Font Family Picker (Curated Builtins + Uploaded Custom Fonts) */}
                       <div>
-                        <p className="mb-1.5 text-[11px] font-medium text-ink-muted">正文书体</p>
+                        <p className="mb-1.5 text-xs font-medium text-ink-muted">正文书体</p>
                         <div className="flex flex-wrap gap-1.5">
                           {READER_FONT_PRESETS.map((f) => {
                             const active = fontFamily === f.id;
@@ -679,7 +636,7 @@ export function ReaderHud({
                                   setFontFamily(f.id);
                                 }}
                                 className={cn(
-                                  "cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors",
+                                  "min-h-9 cursor-pointer rounded-full border px-3 py-1.5 text-xs transition-colors",
                                   active
                                     ? "border-accent/45 bg-accent-soft font-medium text-accent"
                                     : "border-line bg-elevated/60 text-ink-secondary hover:bg-subtle hover:text-ink",
@@ -702,7 +659,7 @@ export function ReaderHud({
                                   setFontFamily("custom");
                                 }}
                                 className={cn(
-                                  "cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors",
+                                  "min-h-9 cursor-pointer rounded-full border px-3 py-1.5 text-xs transition-colors",
                                   active
                                     ? "border-accent/45 bg-accent-soft font-medium text-accent"
                                     : "border-line bg-elevated/60 text-ink-secondary hover:bg-subtle hover:text-ink",
@@ -768,9 +725,18 @@ export function ReaderHud({
                           />
                         </div>
 
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs text-ink-secondary">显示段评</span>
+                          <Switch
+                            checked={showParagraphComments}
+                            onChange={setShowParagraphComments}
+                            ariaLabel="显示段评气泡"
+                          />
+                        </div>
+
                         {readLayout === "scroll" ? (
                           <div className="flex min-w-[180px] flex-1 items-center gap-2 sm:max-w-[220px]">
-                            <span className="shrink-0 text-[11px] text-ink-muted">滚速</span>
+                            <span className="shrink-0 text-xs text-ink-muted">滚速</span>
                             <Slider
                               ariaLabel="自动滚屏速度"
                               value={autoScrollSpeed}
@@ -780,7 +746,7 @@ export function ReaderHud({
                               onChange={setAutoScrollSpeed}
                               className="flex-1"
                             />
-                            <span className="w-8 shrink-0 text-right font-mono text-[11px] tabular-nums text-ink-secondary">
+                            <span className="w-8 shrink-0 text-right font-mono text-xs tabular-nums text-ink-secondary">
                               {autoScrollSpeed}
                             </span>
                           </div>
@@ -788,7 +754,7 @@ export function ReaderHud({
                       </div>
 
                       {/* Subtle Desktop Keyboard Hint Strip */}
-                      <div className="hidden items-center justify-between border-t border-line/55 pt-2.5 text-[11px] text-ink-muted sm:flex">
+                      <div className="hidden items-center justify-between border-t border-line/55 pt-2.5 text-xs text-ink-muted sm:flex">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                           <span className="inline-flex items-center gap-1">
                             <kbd className="kbd-chip">←</kbd>
@@ -813,7 +779,7 @@ export function ReaderHud({
                           <button
                             type="button"
                             onClick={onOpenShortcuts}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-ink-secondary transition-colors hover:bg-subtle hover:text-ink"
+                            className="relative inline-flex h-8 cursor-pointer items-center gap-1 rounded-full px-2.5 text-xs text-ink-secondary transition-colors hover:bg-subtle hover:text-ink before:absolute before:-inset-1.5 before:content-['']"
                           >
                             <Keyboard className="size-3" />
                             <span>全部快捷键</span>
@@ -833,14 +799,14 @@ export function ReaderHud({
                   title="上一章 ([)"
                   disabled={chapterIndex <= 0}
                   onClick={onPrevChapter}
-                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-full px-2 text-xs text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+                  className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-0.5 rounded-full px-2.5 text-xs text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:pointer-events-none disabled:opacity-35 before:absolute before:-inset-1 before:content-['']"
                 >
                   <ChevronLeft className="size-3.5" />
                   <span className="hidden sm:inline">上一章</span>
                 </button>
 
                 {/* Tactile Chapter Scrubber with Drag-Preview & Release-to-Commit */}
-                <div className="relative flex h-7 flex-1 items-center">
+                <div className="relative flex h-10 flex-1 items-center">
                   <div className="pointer-events-none relative h-1.5 w-full overflow-hidden rounded-full bg-line-strong/60">
                     <div
                       className="h-full rounded-full bg-accent transition-[width] duration-75"
@@ -905,7 +871,7 @@ export function ReaderHud({
                 </div>
 
                 {chapters.length > 0 ? (
-                  <span className="shrink-0 font-mono text-[10px] tabular-nums text-ink-muted">
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-ink-muted">
                     {effectiveSliderIdx + 1}/{chapters.length}
                   </span>
                 ) : null}
@@ -916,7 +882,7 @@ export function ReaderHud({
                   title="下一章 (])"
                   disabled={chapterIndex >= maxChapterIdx}
                   onClick={onNextChapter}
-                  className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-0.5 rounded-full px-2 text-xs text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:pointer-events-none disabled:opacity-35"
+                  className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-0.5 rounded-full px-2.5 text-xs text-ink-secondary transition-colors hover:bg-subtle hover:text-ink disabled:pointer-events-none disabled:opacity-35 before:absolute before:-inset-1 before:content-['']"
                 >
                   <span className="hidden sm:inline">下一章</span>
                   <ChevronRight className="size-3.5" />
@@ -970,7 +936,7 @@ export function ReaderHud({
                         aria-label={`切换${swatch.label}纸色`}
                         aria-pressed={selected}
                         onClick={() => setTheme(swatch.id)}
-                        className="relative flex size-6 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:size-7"
+                        className="relative flex size-7 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-accent/60 before:absolute before:-inset-2 before:content-['']"
                       >
                         {selected ? (
                           <motion.span
@@ -1087,7 +1053,7 @@ export function ReaderHud({
               e.stopPropagation();
               onCloseShortcuts();
             }}
-            className="fixed inset-0 z-45 flex items-center justify-center bg-black/18 px-4 backdrop-blur-[2px] dark:bg-black/45"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/18 px-4 backdrop-blur-[2px] dark:bg-black/45"
           >
             <motion.div
               initial={reduced ? { opacity: 0 } : { opacity: 0, scale: 0.94, y: 10 }}
@@ -1106,7 +1072,7 @@ export function ReaderHud({
                   type="button"
                   aria-label="关闭快捷键提示"
                   onClick={onCloseShortcuts}
-                  className="flex size-7 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-subtle hover:text-ink"
+                  className="relative flex size-9 cursor-pointer items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-subtle hover:text-ink before:absolute before:-inset-1 before:content-['']"
                 >
                   <X className="size-3.5" />
                 </button>
@@ -1130,7 +1096,7 @@ export function ReaderHud({
                 ))}
               </div>
 
-              <p className="mt-3.5 border-t border-line/60 pt-2.5 text-center text-[11px] text-ink-muted">
+              <p className="mt-3.5 border-t border-line/60 pt-2.5 text-center text-xs text-ink-muted">
                 按 <kbd className="kbd-chip mx-0.5">?</kbd> 随时唤出 ·{" "}
                 <kbd className="kbd-chip mx-0.5">Esc</kbd> 关闭面板
               </p>
@@ -1166,7 +1132,7 @@ function DockButton({
       title={shortcut ? `${label} (${shortcut})` : label}
       onClick={onClick}
       className={cn(
-        "relative inline-flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-[10px] font-medium transition-colors sm:h-9 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:py-0 sm:text-xs",
+        "relative inline-flex min-h-11 min-w-11 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-2xl px-2 py-1 text-xs font-medium transition-colors sm:h-10 sm:min-h-10 sm:min-w-0 sm:flex-row sm:gap-1.5 sm:rounded-full sm:px-3 sm:py-0",
         active
           ? "bg-accent-soft text-accent"
           : "text-ink-secondary hover:bg-subtle hover:text-ink",
@@ -1180,14 +1146,14 @@ function DockButton({
           </span>
         ) : null}
         {badge ? (
-          <span className="absolute -top-1.5 -right-2.5 rounded-full bg-accent px-1 py-[1px] text-[9px] leading-none tabular-nums text-accent-ink sm:hidden">
+          <span className="absolute -top-1.5 -right-2.5 rounded-full bg-accent px-1 py-[1px] text-xs leading-none tabular-nums text-accent-ink sm:hidden">
             {badge}
           </span>
         ) : null}
       </span>
       <span className="leading-none sm:leading-normal">{label}</span>
       {badge ? (
-        <span className="hidden rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] leading-none tabular-nums text-accent sm:inline">
+        <span className="hidden rounded-full bg-accent-soft px-1.5 py-0.5 text-xs leading-none tabular-nums text-accent sm:inline">
           {badge}
         </span>
       ) : null}
@@ -1214,7 +1180,7 @@ function MetricSliderRow({
 }) {
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[11px]">
+      <div className="flex items-center justify-between text-xs">
         <span className="font-medium text-ink-muted">{label}</span>
         <span className="font-mono tabular-nums text-ink-secondary">{readout}</span>
       </div>
@@ -1223,7 +1189,7 @@ function MetricSliderRow({
           type="button"
           aria-label={`减小${label}`}
           onClick={() => onChange(Math.max(min, Number((value - step).toFixed(2))))}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-subtle text-ink-secondary hover:bg-hover hover:text-ink"
+          className="relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-subtle text-ink-secondary hover:bg-hover hover:text-ink before:absolute before:-inset-2 before:content-['']"
         >
           <Minus className="size-3" />
         </button>
@@ -1240,7 +1206,7 @@ function MetricSliderRow({
           type="button"
           aria-label={`增大${label}`}
           onClick={() => onChange(Math.min(max, Number((value + step).toFixed(2))))}
-          className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full bg-subtle text-ink-secondary hover:bg-hover hover:text-ink"
+          className="relative flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full bg-subtle text-ink-secondary hover:bg-hover hover:text-ink before:absolute before:-inset-2 before:content-['']"
         >
           <Plus className="size-3" />
         </button>

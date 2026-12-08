@@ -566,19 +566,32 @@ async fn search_one_source_impl(
         .unwrap_or_default();
 
     // 书源 JS 桥接（带用户命名空间：java.ajax / java.startBrowserAwait 自动携带
-    // 书源 cookie；同流程内多次 eval 共享 java.put/get / setContent 文档）
-    let bridge =
-        JsBridge::new(&source.book_source_url, &source.book_source_name).with_namespace(ns);
+    // 书源 cookie；同流程内多次 eval 共享 java.put/get / setContent 文档；
+    // 搜索热路径限制本源累计桥接预算并在取消/超时 drop 时立即中止阻塞等待）
+    let bridge = JsBridge::new(&source.book_source_url, &source.book_source_name)
+        .with_namespace(ns)
+        .with_bridge_budget(Duration::from_secs(timeout_secs.min(12)));
+    let _cancel_guard = bridge.cancel_on_drop();
 
     // 1) @js:/js: 前缀 + 2) `,{...}` 后缀（js 修改 URL）→ 最终请求 URL
-    let (url, suffix) = build_request_url(
-        &search_url,
-        key,
-        page,
-        &source.book_source_url,
-        &headers,
-        &bridge,
-    )?;
+    let (url, suffix) = {
+        let search_url_owned = search_url.clone();
+        let key_owned = key.to_string();
+        let base_owned = source.book_source_url.clone();
+        let headers_owned = headers.clone();
+        let bridge_owned = bridge.clone();
+        crate::parser::js::run_blocking_js(move || {
+            build_request_url(
+                &search_url_owned,
+                &key_owned,
+                page,
+                &base_owned,
+                &headers_owned,
+                &bridge_owned,
+            )
+        })
+        .await??
+    };
 
     // 3) 并发率：共享滑窗/最小间隔限速（A2——替代原 per-call sleep）
 
@@ -688,30 +701,56 @@ async fn search_one_source_impl(
     };
     let base = resp.url.clone();
     // bodyJs：对响应体执行 JS 后作为新响应体
-    let body = apply_body_js(
-        &resp.body,
-        &suffix,
-        key,
-        page,
-        &source.book_source_url,
-        &req_headers,
-        &bridge,
-    )?;
+    let body = if suffix.body_js.is_some() {
+        let raw_body = resp.body.clone();
+        let suffix_owned = suffix.clone();
+        let key_owned = key.to_string();
+        let base_owned = source.book_source_url.clone();
+        let req_headers_owned = req_headers.clone();
+        let bridge_owned = bridge.clone();
+        crate::parser::js::run_blocking_js(move || {
+            apply_body_js(
+                &raw_body,
+                &suffix_owned,
+                &key_owned,
+                page,
+                &base_owned,
+                &req_headers_owned,
+                &bridge_owned,
+            )
+        })
+        .await??
+    } else {
+        resp.body.clone()
+    };
     // legado WebBook.searchBook：搜索响应后执行 loginCheckJs
     let body =
         crate::service::book::apply_login_check_js(ns, source, &body, &resp.url, Some(&bridge))
             .await;
-    let books = analyze_book_list_impl(
-        ns,
-        &body,
-        &base,
-        source,
-        &rule,
-        &book_list_rule,
-        key,
-        &url,
-        Some(&bridge),
-    );
+    let books = {
+        let ns_owned = ns.to_string();
+        let base_owned = base.clone();
+        let source_owned = source.clone();
+        let rule_owned = rule.clone();
+        let list_rule_owned = book_list_rule.clone();
+        let key_owned = key.to_string();
+        let url_owned = url.clone();
+        let bridge_owned = bridge.clone();
+        crate::parser::js::run_blocking_js(move || {
+            analyze_book_list_impl(
+                &ns_owned,
+                &body,
+                &base_owned,
+                &source_owned,
+                &rule_owned,
+                &list_rule_owned,
+                &key_owned,
+                &url_owned,
+                Some(&bridge_owned),
+            )
+        })
+        .await?
+    };
 
     // 书源使用统计：搜索命中（结果非空）→ use_count+1 / use_ts 刷新；
     // 计数失败仅记 debug 日志，不影响搜索流程（搜索/换源共用此入口）

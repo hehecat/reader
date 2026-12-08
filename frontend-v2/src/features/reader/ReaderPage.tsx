@@ -12,7 +12,12 @@ import {
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { fontFileUrl, resolveImageUrl } from "@/api/client";
-import { booksApi, featuresApi, type RemoteBookProgress } from "@/api/endpoints";
+import {
+  booksApi,
+  featuresApi,
+  type ParagraphCommentBucket,
+  type RemoteBookProgress,
+} from "@/api/endpoints";
 import type {
   Book,
   BookChapter,
@@ -44,6 +49,7 @@ import {
   type ParsedChapter,
 } from "./PagedCanvas";
 import { NotesSheet, TocSheet } from "./ReaderDrawers";
+import { ParagraphCommentsSheet } from "./ParagraphCommentsSheet";
 import { ReaderHud } from "./ReaderHud";
 import { ScrollCanvas } from "./ScrollCanvas";
 import { SelectionInkBar } from "./SelectionInkBar";
@@ -248,6 +254,41 @@ function deserializeCachedPayload(raw: string): BookContentPayload | string {
 }
 
 const EMPTY_PARSED_CHAPTER: ParsedChapter = { kind: "empty", paragraphs: [] };
+const EMPTY_COMMENT_MAP = new Map<number, ParagraphCommentBucket>();
+
+const OWN_PROGRESS_TIMES_KEY = "reader:own-progress-times:v1";
+const MAX_OWN_PROGRESS_TIMES = 60;
+
+function readOwnBrowserTimes(): Set<number> {
+  try {
+    const raw = window.localStorage.getItem(OWN_PROGRESS_TIMES_KEY);
+    if (!raw) return new Set();
+    const arr = JSON.parse(raw);
+    if (!Array.isArray(arr)) return new Set();
+    return new Set(arr.filter((n): n is number => typeof n === "number" && Number.isFinite(n)));
+  } catch {
+    return new Set();
+  }
+}
+
+function recordOwnBrowserTime(ts: number): void {
+  if (!Number.isFinite(ts) || ts <= 0) return;
+  try {
+    const set = readOwnBrowserTimes();
+    set.add(ts);
+    const trimmed = Array.from(set).sort((a, b) => a - b).slice(-MAX_OWN_PROGRESS_TIMES);
+    window.localStorage.setItem(OWN_PROGRESS_TIMES_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore quota / private mode
+  }
+}
+
+/** Match fq-api chapter URL formats (`/chapter/{bookId}/{itemId}` or `/api/book/{bookId}/chapter/{itemId}`) */
+function isFqChapterUrl(url: string): boolean {
+  return /^https?:\/\/[^/]+\/(?:api\/book\/\d+\/chapter\/\d+|chapter\/\d+\/\d+)(?:\/raw)?(?:[?#]|$)/.test(
+    url.trim(),
+  );
+}
 const MAX_MEM_CHAPTERS = 16;
 /** Synchronous in-memory parsed chapter LRU cache so cross-chapter page flips render with 0ms delay and zero stale-text flash */
 const parsedChapterMemCache = new Map<string, ParsedChapter>();
@@ -289,6 +330,7 @@ export default function ReaderPage() {
 
   const readLayout = usePrefsStore((s) => s.readLayout);
   const setReadLayout = usePrefsStore((s) => s.setReadLayout);
+  const showParagraphComments = usePrefsStore((s) => s.showParagraphComments);
 
   // Shelf & Book metadata (always refetch on mount so Device B sees Device A's latest progress)
   const { data: shelfBooks = [], isFetched: shelfFetched } = useQuery({
@@ -396,6 +438,7 @@ export default function ReaderPage() {
   const [tocOpen, setTocOpen] = React.useState(false);
   const [notesOpen, setNotesOpen] = React.useState(false);
   const [inspectorOpen, setInspectorOpen] = React.useState(false);
+  const [activeCommentPara, setActiveCommentPara] = React.useState<number | null>(null);
   const [savingShelf, setSavingShelf] = React.useState(false);
   const [ttsActive, setTtsActive] = React.useState(false);
   const [ttsParaIndex, setTtsParaIndex] = React.useState(0);
@@ -408,7 +451,8 @@ export default function ReaderPage() {
   const stageContainerRef = React.useRef<HTMLDivElement>(null);
   const resolvedBookRef = React.useRef<string>("");
   const baseChapterTimeRef = React.useRef<number>(0);
-  const ownSavedTimesRef = React.useRef<Set<number>>(new Set());
+  const baseSeededFromShelfRef = React.useRef<boolean>(false);
+  const ownSavedTimesRef = React.useRef<Set<number>>(readOwnBrowserTimes());
   const inFlightSaveRef = React.useRef<boolean>(false);
   const pendingSaveRef = React.useRef<{ force: boolean } | null>(null);
   const syncedPosRef = React.useRef<{ chapterIndex: number; paraIndex: number } | null>(null);
@@ -434,7 +478,8 @@ export default function ReaderPage() {
     const initPos = parsedUrlIndex === null ? (shelfBook?.durChapterPos ?? 0) : 0;
     const remoteTime = shelfBook?.durChapterTime ?? 0;
     baseChapterTimeRef.current = remoteTime;
-    ownSavedTimesRef.current.clear();
+    baseSeededFromShelfRef.current = Boolean(shelfBook);
+    ownSavedTimesRef.current = readOwnBrowserTimes();
     inFlightSaveRef.current = false;
     pendingSaveRef.current = null;
     // When opening via explicit ?index= (e.g. TOC / search jump), treat it as an intentional local position
@@ -453,8 +498,17 @@ export default function ReaderPage() {
     if (!bookUrl || resolvedBookRef.current !== bookUrl || !shelfBook) return;
     if (inFlightSaveRef.current) return;
     const remoteTime = shelfBook.durChapterTime ?? 0;
+    // When the page opened with an explicit ?index= before ["shelf"] finished loading,
+    // baseChapterTimeRef was still 0. Seed it from the first shelf snapshot instead of
+    // falsely treating pre-existing server progress as "another device" updating while reading.
+    if (!baseSeededFromShelfRef.current) {
+      baseSeededFromShelfRef.current = true;
+      baseChapterTimeRef.current = Math.max(baseChapterTimeRef.current, remoteTime);
+      return;
+    }
     if (remoteTime <= 0 || remoteTime <= baseChapterTimeRef.current) return;
-    if (ownSavedTimesRef.current.has(remoteTime)) {
+    if (ownSavedTimesRef.current.has(remoteTime) || readOwnBrowserTimes().has(remoteTime)) {
+      ownSavedTimesRef.current.add(remoteTime);
       baseChapterTimeRef.current = remoteTime;
       return;
     }
@@ -680,6 +734,9 @@ export default function ReaderPage() {
             bookSource: effectiveSource || undefined,
             index: currentChapterIdx,
             title: currentChapterTitle,
+            // Pass cache: 1 so getBookContent never silently bumps dur_chapter_time behind saveBookProgress's back
+            // (otherwise ReaderPage's own 1.6s saveBookProgress immediately self-conflicts on the new chapter).
+            cache: 1,
             refresh: forceRefresh ? 1 : undefined,
             type: bookType,
           },
@@ -772,8 +829,12 @@ export default function ReaderPage() {
         )
         .then((res) => {
           if (res?.conflict && res.remote) {
-            // Ignore self-conflict if the remote timestamp was written by this very tab
-            if (ownSavedTimesRef.current.has(res.remote.durChapterTime)) {
+            // Ignore self-conflict if the remote timestamp was written by this very browser
+            if (
+              ownSavedTimesRef.current.has(res.remote.durChapterTime) ||
+              readOwnBrowserTimes().has(res.remote.durChapterTime)
+            ) {
+              ownSavedTimesRef.current.add(res.remote.durChapterTime);
               baseChapterTimeRef.current = Math.max(
                 baseChapterTimeRef.current,
                 res.remote.durChapterTime,
@@ -785,6 +846,7 @@ export default function ReaderPage() {
           }
           const serverTime = res?.durChapterTime ?? Date.now();
           ownSavedTimesRef.current.add(serverTime);
+          recordOwnBrowserTime(serverTime);
           baseChapterTimeRef.current = Math.max(baseChapterTimeRef.current, serverTime);
           syncedPosRef.current = { chapterIndex: sentChapter, paraIndex: sentPara };
           forceNextSaveRef.current = false;
@@ -888,7 +950,8 @@ export default function ReaderPage() {
         const remote = list.find((b) => b.bookUrl === snap.bookUrl);
         if (!remote) return;
         const remoteTime = remote.durChapterTime ?? 0;
-        if (ownSavedTimesRef.current.has(remoteTime)) {
+        if (ownSavedTimesRef.current.has(remoteTime) || readOwnBrowserTimes().has(remoteTime)) {
+          ownSavedTimesRef.current.add(remoteTime);
           baseChapterTimeRef.current = Math.max(baseChapterTimeRef.current, remoteTime);
           return;
         }
@@ -1122,7 +1185,36 @@ export default function ReaderPage() {
     [bookmarks, chapterIndex],
   );
 
-  const anyOverlayOpen = tocOpen || notesOpen || inspectorOpen || shortcutsOpen;
+  const anyOverlayOpen =
+    tocOpen || notesOpen || inspectorOpen || shortcutsOpen || activeCommentPara !== null;
+
+  // Paragraph comments (fq-api): only query when currentChapterUrl matches fq-api and toggle is enabled
+  const fqCommentsEligible = Boolean(currentChapterUrl) && showParagraphComments && isFqChapterUrl(currentChapterUrl);
+  const { data: paraCommentStats } = useQuery({
+    queryKey: ["para-comment-stats", currentChapterUrl],
+    queryFn: ({ signal }) => featuresApi.getParagraphCommentStats(currentChapterUrl, signal),
+    enabled: fqCommentsEligible,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  const commentStatsByPara = React.useMemo(() => {
+    if (!showParagraphComments || !paraCommentStats?.paragraphs?.length) {
+      return EMPTY_COMMENT_MAP;
+    }
+    const map = new Map<number, ParagraphCommentBucket>();
+    for (const bucket of paraCommentStats.paragraphs) {
+      if (bucket.count > 0) {
+        map.set(bucket.para_index, bucket);
+      }
+    }
+    return map;
+  }, [showParagraphComments, paraCommentStats]);
+
+  // Reset open comment drawer when chapter changes
+  React.useEffect(() => {
+    setActiveCommentPara(null);
+  }, [currentChapterUrl]);
 
   // Complete reader keyboard shortcuts (matches SHORTCUT_ITEMS in ReaderHud)
   const shortcutActionsRef = React.useRef({
@@ -1334,7 +1426,17 @@ export default function ReaderPage() {
           onClick={handleToggleHud}
           className="flex h-full w-full flex-col items-center justify-center px-6 py-20"
         >
-          <div onClick={(e) => e.stopPropagation()} className="w-full max-w-3xl">
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.stopPropagation();
+              }
+            }}
+            className="w-full max-w-3xl"
+          >
             <video
               key={parsed.videoUrl}
               src={parsed.videoUrl}
@@ -1381,6 +1483,8 @@ export default function ReaderPage() {
           totalChapters={chapters.length}
           parsed={parsed}
           notesByPara={notesByPara}
+          commentStatsByPara={commentStatsByPara}
+          onOpenParagraphComments={setActiveCommentPara}
           jumpSignal={jumpSignal}
           hasPrevChapter={chapterIndex > 0}
           hasNextChapter={chapterIndex < chapters.length - 1}
@@ -1403,6 +1507,8 @@ export default function ReaderPage() {
           totalChapters={chapters.length}
           parsed={parsed}
           notesByPara={notesByPara}
+          commentStatsByPara={commentStatsByPara}
+          onOpenParagraphComments={setActiveCommentPara}
           jumpSignal={jumpSignal}
           hasPrevChapter={chapterIndex > 0}
           hasNextChapter={chapterIndex < chapters.length - 1}
@@ -1431,7 +1537,7 @@ export default function ReaderPage() {
             exit={reduced ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.98 }}
             transition={reduced ? { duration: 0.12 } : SPRING_POP}
             onClick={(e) => e.stopPropagation()}
-            className="pointer-events-auto fixed inset-x-3 top-3 z-35 mx-auto flex max-w-lg items-center gap-2.5 rounded-2xl border border-line/85 bg-bg/95 px-3.5 py-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl safe-t sm:top-4 sm:rounded-full sm:px-4"
+            className="pointer-events-auto fixed inset-x-3 top-3 z-40 mx-auto flex max-w-lg items-center gap-2.5 rounded-2xl border border-line/85 bg-bg/95 px-3.5 py-2.5 shadow-[var(--shadow-lg)] backdrop-blur-xl safe-t sm:top-4 sm:rounded-full sm:px-4"
           >
             <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
               <CloudDownload className="size-3.5" />
@@ -1441,7 +1547,7 @@ export default function ReaderPage() {
                 其他设备已读至第 {remoteSyncBanner.durChapterIndex + 1} 章
               </p>
               {remoteSyncBanner.durChapterTitle ? (
-                <p className="truncate text-[11px] text-ink-muted">
+                <p className="truncate text-xs text-ink-muted">
                   {cleanChapterTitle(remoteSyncBanner.durChapterTitle) ||
                     remoteSyncBanner.durChapterTitle}
                 </p>
@@ -1461,7 +1567,7 @@ export default function ReaderPage() {
 
       {/* Subtle inline spinner overlay when refreshing an already visible chapter */}
       {loadingContent && parsed.kind !== "empty" ? (
-        <div className="surface-glass pointer-events-none fixed top-4 right-4 z-25 rounded-full px-3 py-1.5 safe-t">
+        <div className="surface-glass pointer-events-none fixed top-4 right-4 z-20 rounded-full px-3 py-1.5 safe-t">
           <Spinner label="加载中…" />
         </div>
       ) : null}
@@ -1580,6 +1686,22 @@ export default function ReaderPage() {
           flushProgressSave();
           jumpToPosition(chIdx, paraIdx, "start");
         }}
+      />
+
+      <ParagraphCommentsSheet
+        open={activeCommentPara !== null}
+        onClose={() => setActiveCommentPara(null)}
+        chapterUrl={currentChapterUrl}
+        itemVersion={paraCommentStats?.item_version ?? ""}
+        paraIndex={activeCommentPara}
+        paraText={
+          activeCommentPara !== null ? (parsed.paragraphs[activeCommentPara] ?? "") : ""
+        }
+        initialCount={
+          activeCommentPara !== null
+            ? (commentStatsByPara.get(activeCommentPara)?.count ?? 0)
+            : 0
+        }
       />
 
       {inspectorBook ? (

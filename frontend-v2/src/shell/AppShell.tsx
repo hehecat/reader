@@ -65,13 +65,6 @@ const PRIMARY_NAV: readonly NavItem[] = [
     match: (p) => p === "/explore" || p.startsWith("/explore/"),
   },
   {
-    key: "sources",
-    label: "书源",
-    to: "/studio/sources",
-    icon: BookText,
-    match: (p) => p === "/studio/sources" || p.startsWith("/studio/sources/"),
-  },
-  {
     key: "me",
     label: "我的",
     to: "/me",
@@ -80,7 +73,14 @@ const PRIMARY_NAV: readonly NavItem[] = [
   },
 ];
 
-const SECONDARY_NAV: readonly NavItem[] = [
+const SOURCE_CENTER_NAV: readonly NavItem[] = [
+  {
+    key: "sources",
+    label: "书源",
+    to: "/studio/sources",
+    icon: BookText,
+    match: (p) => p === "/studio/sources" || p.startsWith("/studio/sources/"),
+  },
   {
     key: "purify",
     label: "正文净化",
@@ -95,6 +95,9 @@ const SECONDARY_NAV: readonly NavItem[] = [
     icon: Terminal,
     match: (p) => p.startsWith("/studio/workbench"),
   },
+];
+
+const PREFS_NAV: readonly NavItem[] = [
   {
     key: "settings",
     label: "设置",
@@ -151,7 +154,7 @@ function SideNavEntry({
       onClick={onNavigate}
       className={cn(
         "group/nav relative z-10 flex items-center rounded-xl text-[13.5px] outline-none transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:ring-accent/55",
-        collapsed ? "mx-auto size-10 justify-center px-0 py-0" : "gap-3 px-3 py-2",
+        collapsed ? "mx-auto size-11 justify-center px-0 py-0" : "min-h-11 gap-3 px-3 py-2.5",
         active
           ? "font-medium text-accent"
           : "text-ink-muted hover:bg-subtle/80 hover:text-ink active:bg-hover/70",
@@ -225,7 +228,7 @@ function SideNavContent({
             <p className="font-serif text-[18px] leading-none font-semibold tracking-wide text-ink">
               砚台
             </p>
-            <p className="mt-1 text-[9.5px] font-medium tracking-[0.22em] text-ink-muted">
+            <p className="mt-1 text-xs font-medium tracking-[0.16em] text-ink-muted">
               READER DESK
             </p>
           </div>
@@ -242,7 +245,7 @@ function SideNavContent({
       >
         <p
           className={cn(
-            "mb-1.5 px-3 text-[10px] font-semibold tracking-[0.18em] text-ink-muted/85 select-none",
+            "mb-1.5 px-3 text-xs font-semibold tracking-[0.14em] text-ink-muted/85 select-none",
             collapsed && "sr-only",
           )}
         >
@@ -264,14 +267,36 @@ function SideNavContent({
 
         <p
           className={cn(
-            "mb-1.5 px-3 text-[10px] font-semibold tracking-[0.18em] text-ink-muted/85 select-none",
+            "mb-1.5 px-3 text-xs font-semibold tracking-[0.14em] text-ink-muted/85 select-none",
             collapsed && "sr-only",
           )}
         >
-          工坊与偏好
+          源中心
         </p>
 
-        {SECONDARY_NAV.map((item) => (
+        {SOURCE_CENTER_NAV.map((item) => (
+          <SideNavEntry
+            key={item.key}
+            item={item}
+            active={item.match(pathname, search)}
+            collapsed={collapsed}
+            layoutNamespace={layoutNamespace}
+            onNavigate={onNavigate}
+          />
+        ))}
+
+        <div className={cn("my-2.5 border-t border-line/80", collapsed ? "mx-1.5" : "mx-1")} />
+
+        <p
+          className={cn(
+            "mb-1.5 px-3 text-xs font-semibold tracking-[0.14em] text-ink-muted/85 select-none",
+            collapsed && "sr-only",
+          )}
+        >
+          偏好与管理
+        </p>
+
+        {PREFS_NAV.map((item) => (
           <SideNavEntry
             key={item.key}
             item={item}
@@ -304,7 +329,7 @@ function SideNavContent({
             aria-expanded={!collapsed}
             className={cn(
               "flex w-full cursor-pointer items-center rounded-xl border border-line/90 bg-elevated/70 text-xs text-ink-muted outline-none transition-colors hover:border-line-strong hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 active:bg-hover",
-              collapsed ? "h-9 justify-center px-0" : "h-9 justify-between px-3",
+              collapsed ? "h-11 justify-center px-0" : "h-11 justify-between px-3",
             )}
           >
             <span className="flex min-w-0 items-center gap-2">
@@ -348,7 +373,7 @@ function ThemeMenuPopover() {
         <button
           type="button"
           aria-label={`主题：${theme === "system" ? "跟随系统" : currentSwatch.name}`}
-          className="inline-flex h-8.5 cursor-pointer items-center gap-2 rounded-full border border-line bg-elevated px-2.5 text-xs font-medium text-ink-secondary shadow-[var(--shadow-sm)] transition-[border-color,color,background-color] duration-150 hover:border-line-strong hover:bg-subtle/60 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:outline-none"
+          className="inline-flex h-11 min-w-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-line bg-elevated px-2.5 text-xs font-medium text-ink-secondary shadow-[var(--shadow-sm)] transition-[border-color,color,background-color] duration-150 hover:border-line-strong hover:bg-subtle/60 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:outline-none sm:h-9 sm:min-w-0"
         >
           <span
             style={{ backgroundColor: currentSwatch.bg, borderColor: currentSwatch.border }}
@@ -366,8 +391,8 @@ function ThemeMenuPopover() {
       }
     >
       <div className="mb-2.5 flex items-center justify-between px-0.5">
-        <span className="text-[11px] font-semibold tracking-[0.08em] text-ink-muted">纸墨外观</span>
-        <span className="text-[11px] font-medium text-ink-secondary">
+        <span className="text-xs font-semibold tracking-[0.06em] text-ink-muted">纸墨外观</span>
+        <span className="text-xs font-medium text-ink-secondary">
           {theme === "system" ? `自动 · ${currentSwatch.name}` : currentSwatch.name}
         </span>
       </div>
@@ -412,7 +437,7 @@ function ThemeMenuPopover() {
                 <span style={{ backgroundColor: sw.ink }} className="h-[2px] w-4/5 rounded-full" />
                 <span style={{ backgroundColor: sw.ink }} className="h-[2px] w-3/5 rounded-full" />
               </div>
-              <span className="text-[10px] leading-none opacity-65">{sw.desc}</span>
+              <span className="text-xs leading-none opacity-65">{sw.desc}</span>
             </button>
           );
         })}
@@ -423,7 +448,7 @@ function ThemeMenuPopover() {
       <div className="flex items-center justify-between gap-2 px-1 py-0.5">
         <div className="min-w-0">
           <p className="text-xs font-medium text-ink">跟随系统浅深色</p>
-          <p className="text-[10.5px] text-ink-muted">日夜自动切换宣纸与玄墨</p>
+          <p className="text-xs text-ink-muted">日夜自动切换宣纸与玄墨</p>
         </div>
         <Switch
           size="sm"
@@ -467,7 +492,7 @@ function AccountPopover() {
         <IconButton
           size="sm"
           aria-label="账户菜单"
-          className="border border-line bg-elevated shadow-[var(--shadow-sm)] hover:border-line-strong"
+          className="size-11 border border-line bg-elevated shadow-[var(--shadow-sm)] hover:border-line-strong sm:size-9"
         >
           {initial ? (
             <span className="font-serif text-xs font-semibold text-ink">{initial}</span>
@@ -487,13 +512,13 @@ function AccountPopover() {
               <div className="flex items-center gap-1.5">
                 <p className="truncate text-[13px] font-medium text-ink">{displayName}</p>
                 {isMultiUser && user?.isAdmin ? (
-                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-accent-soft px-1.5 py-0.5 text-xs font-medium text-accent">
                     <Shield className="size-2.5" />
                     管理
                   </span>
                 ) : null}
               </div>
-              <p className="mt-0.5 truncate text-[11px] text-ink-muted">
+              <p className="mt-0.5 truncate text-xs text-ink-muted">
                 {isMultiUser ? "多用户空间" : "单用户本地模式"}
                 {system?.version ? ` · v${system.version}` : ""}
               </p>
@@ -633,19 +658,14 @@ export function AppShell() {
               <IconButton
                 size="sm"
                 aria-label="打开导航菜单"
-                className="md:hidden"
+                className="size-11 md:hidden"
                 onClick={() => setMobileNavOpen(true)}
               >
                 <PanelLeft className="size-4" />
               </IconButton>
-              <div className="min-w-0">
-                <p className="truncate text-[10.5px] font-medium tracking-[0.14em] text-ink-muted">
-                  {meta.kicker}
-                </p>
-                <h1 className="truncate font-serif text-[16px] leading-snug font-semibold tracking-tight text-ink sm:text-[17px]">
-                  {meta.title}
-                </h1>
-              </div>
+              <h1 className="truncate font-serif text-[16px] leading-snug font-semibold tracking-tight text-ink sm:text-[17px]">
+                {meta.title}
+              </h1>
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
@@ -653,7 +673,7 @@ export function AppShell() {
                 type="button"
                 onClick={() => setPaletteOpen(true)}
                 aria-label="打开快捷搜索（⌘K）"
-                className="group/cmd inline-flex size-8.5 cursor-pointer items-center justify-center gap-2 rounded-full border border-line bg-elevated text-xs text-ink-muted shadow-[var(--shadow-sm)] transition-[border-color,color,background-color] duration-150 hover:border-line-strong hover:bg-subtle/60 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:outline-none sm:w-auto sm:px-3"
+                className="group/cmd inline-flex size-11 cursor-pointer items-center justify-center gap-2 rounded-full border border-line bg-elevated text-xs text-ink-muted shadow-[var(--shadow-sm)] transition-[border-color,color,background-color] duration-150 hover:border-line-strong hover:bg-subtle/60 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 focus-visible:outline-none sm:h-9 sm:w-auto sm:px-3"
               >
                 <Search className="size-3.5 shrink-0 transition-colors group-hover/cmd:text-accent" />
                 <span className="hidden lg:inline">快速跳转…</span>
@@ -696,7 +716,7 @@ export function AppShell() {
         </div>
       </Sheet>
 
-      {/* Mobile Bottom 5-Tab Bar (<md) — 内层固定 h-14，外层承接底部安全区，避免 iPhone 底部横条挤压图标 */}
+      {/* Mobile Bottom 4-Tab Bar (<md) — 内层固定 h-14，外层承接底部安全区，避免 iPhone 底部横条挤压图标 */}
       <nav
         aria-label="底部导航"
         className="safe-b fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/92 shadow-[0_-6px_20px_-14px_rgba(0,0,0,0.2)] backdrop-blur-lg md:hidden"
@@ -711,7 +731,7 @@ export function AppShell() {
                 to={item.to}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] transition-colors select-none active:scale-95",
+                  "relative flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 rounded-xl text-xs transition-colors select-none active:scale-95",
                   active ? "font-semibold text-accent" : "text-ink-muted hover:text-ink-secondary",
                 )}
               >

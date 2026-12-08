@@ -10,8 +10,16 @@ set -eu
 SOLVER="${READER_CAMOUFOX_SCRIPT:-/usr/local/bin/camoufox_solver.py}"
 SOLVER_PORT="${CAMOUFOX_SOLVER_PORT:-8196}"
 SOLVER_LOG="/tmp/camoufox-solver.log"
-# 默认自启(镜像内求解器就是要常驻); 指向外部求解器时设 CAMOUFOX_SOLVER_AUTOSTART=0
+# 显式禁用 camoufox 时（READER_CAMOUFOX_DISABLE=1/true/yes）直接跳过求解器，容器仅保留 ~20MB Rust 主进程
+CAMOUFOX_DISABLE="$(printf '%s' "${READER_CAMOUFOX_DISABLE:-0}" | tr '[:upper:]' '[:lower:]')"
+# 默认自启 HTTP 求解服务（惰性拉起浏览器）；禁用或指向外部求解器时设 CAMOUFOX_SOLVER_AUTOSTART=0
 AUTOSTART="${CAMOUFOX_SOLVER_AUTOSTART:-1}"
+# 默认关闭开机预热浏览器（避免常驻占用 500MB+ 内存）；需要首请求零冷启动时设 CAMOUFOX_SOLVER_PREWARM=1
+PREWARM="${CAMOUFOX_SOLVER_PREWARM:-0}"
+
+if [ "$CAMOUFOX_DISABLE" = "1" ] || [ "$CAMOUFOX_DISABLE" = "true" ] || [ "$CAMOUFOX_DISABLE" = "yes" ]; then
+    AUTOSTART="0"
+fi
 
 if [ "$AUTOSTART" = "1" ] && [ -f "$SOLVER" ]; then
     (
@@ -21,14 +29,14 @@ if [ "$AUTOSTART" = "1" ] && [ -f "$SOLVER" ]; then
             sleep 5
         done
     ) &
-    # 等监听就绪(≤30s), 再后台预热浏览器(常驻单例): 首次真实质询省掉冷启动等待。
-    # 预热失败不影响任何流程(仅记录), 主进程照常启动。
-    (
-        for _ in $(seq 1 30); do
-            python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$SOLVER_PORT/health', timeout=2)" 2>/dev/null && break
-            sleep 1
-        done
-        python3 - "$SOLVER_PORT" >>"$SOLVER_LOG" 2>&1 <<'PY'
+    if [ "$PREWARM" = "1" ]; then
+        # 可选预热：等监听就绪(≤30s)后后台预热浏览器单例
+        (
+            for _ in $(seq 1 30); do
+                python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:$SOLVER_PORT/health', timeout=2)" 2>/dev/null && break
+                sleep 1
+            done
+            python3 - "$SOLVER_PORT" >>"$SOLVER_LOG" 2>&1 <<'PY'
 import json, sys, urllib.request
 port = sys.argv[1]
 req = urllib.request.Request(
@@ -42,7 +50,8 @@ try:
 except Exception as e:
     print(f"[entrypoint] 浏览器预热失败(不影响): {e}")
 PY
-    ) &
+        ) &
+    fi
 fi
 
 exec "$@"

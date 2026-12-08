@@ -228,6 +228,19 @@ pub fn router(config: crate::AppConfig, storage: Storage) -> axum::Router {
             "/reader3/getBookContent",
             get(books::get_book_content).post(books::get_book_content),
         )
+        .route("/reader3/exportBook", get(books::export_book))
+        .route(
+            "/reader3/paragraphComments/stats",
+            get(features::paragraph_comment_stats),
+        )
+        .route(
+            "/reader3/paragraphComments/list",
+            get(features::paragraph_comment_list),
+        )
+        .route(
+            "/reader3/paragraphComments/replies",
+            get(features::paragraph_comment_replies),
+        )
         .route(
             "/reader3/setBookSource",
             get(books::set_book_source).post(books::set_book_source),

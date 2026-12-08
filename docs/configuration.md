@@ -21,18 +21,30 @@ Docker Compose 默认挂载 `deploy/storage/`（容器内 `/storage/storage`）�
 | `READER_APP_MODE` | `single` | 运行模式：`single`（单用户）或 `multi`（多用户命名空间隔离） |
 | `READER_APP_SECURE` | `false` | 是否开启登录鉴权与会话保护（多用户模式建议同时开启） |
 | `READER_APP_INVITECODE` | — | 多用户模式下新用户注册所需邀请码 |
+| `READER_APP_USERLIMIT` | `0` | 多用户最大注册人数上限（`0` 为不限） |
+| `READER_APP_DEFAULTUSERBOOKLIMIT` | `5000` | 新用户默认书架藏书上限（另有 `READER_APP_DEFAULTUSERBOOKSOURCELIMIT`） |
+| `READER_APP_MINUSERPASSWORDLENGTH` | `6` | 用户密码最小长度 |
+| `READER_TOKEN_TTL_DAYS` | `30` | 登录会话 Token 有效期（天） |
 | `READER_DB_MAX_CONNECTIONS` | `24` | SQLite WAL 连接池上限（范围 `1..64`） |
 | `READER_DB_BACKUP` | `1` | 启动前自动快照开关（`0` 关闭） |
+| `READER_IMAGE_CACHE_MB` | `512` | 图片代理磁盘 LRU 缓存上限（MB） |
+| `READER_UPLOAD_MAX_MB` | `100` | 本地 `.txt` / `.epub` 单文件上传上限（MB） |
 | `READER_LOG_DIR` | — | 可选，指定后开启按日轮转的后端日志文件（如 `/storage/logs`） |
 | `READER_APP_WEB_ROOT` | — | 可选，指定外部前端静态目录，覆盖二进制内嵌的 `frontend-v2` 产物 |
 | `READER_TOC_CACHE_TTL_MS` | `86400000` | 目录缓存 TTL（默认 24 小时） |
 | `READER_AUTO_BACKUP_HOUR` | `3` | 每日自动 WebDAV 备份触发小时（`0-23`） |
 | `READER_HTTP_RETRIES` | `2` | 单源抓取/搜索重试次数（Compose 默认 `1`，加快死源排空） |
+| `READER_HTTP_PROXY` | — | 常规书源 HTTP 抓取代理 |
 | `SSRF_ALLOW_PRIVATE` | `false` | 允许图片代理 / HttpTTS / 登录检测访问私网地址（自建内网服务时开启） |
-| `READER_ALLOW_PRIVATE_SOURCE` | `false` | 允许书源抓取访问私网/回环地址（仅局域网或本地调试源开启，默认拦截防 SSRF） |
+| `READER_ALLOW_PRIVATE_SOURCE` | `false` | 允许书源抓取访问私网/回环地址（局域网或自建 `fq-api` 时开启，默认拦截防 SSRF） |
+| `READER_FQ_API_BASE` | — | 可选，覆盖段评代理的 `fq-api` 上游地址 |
 | `READER_DICT_ONLINE` | `1` | 本地词典未命中时是否启用在线兜底查询（结果缓存 30 天，`0` 为纯离线） |
 | `READER_DICT_DIR` | `/app/dict` | 离线词典原始数据目录 |
+| `READER_CAMOUFOX_DISABLE` | `0` | 设为 `1` 彻底关闭 Camoufox 求解器（低内存部署，仅约 20MB 常驻内存） |
+| `CAMOUFOX_SOLVER_PREWARM` | `0` | 容器启动时是否预热 Firefox（默认 `0` 惰性拉起；设 `1` 消除首次过盾冷启动） |
+| `CAMOUFOX_SOLVER_AUTOSTART` | `1` | 指向外部求解器时设为 `0` 关闭容器内自启 |
 | `READER_CAMOUFOX_URL` | — | 外部 Camoufox 过盾求解服务地址 |
+| `READER_CAMOUFOX_PROXY` | — | Camoufox 专用代理（如 `socks5://host:port`，机房 IP 解 Turnstile 必需） |
 | `READER_BROWSER_FIRST` | `1` | 是否优先经浏览器反检测抓取；`0` 为直连优先（Compose 默认 `0`） |
 
 > **运行时即时生效项（无需重启）**：在前端「设置 → 阅读与排版 → 搜书网络偏好」中可实时调整单源搜索超时（3–60 秒），每次搜书随请求下发。

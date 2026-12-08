@@ -1583,3 +1583,226 @@ pub async fn restore_from_webdav(
         }
     }
 }
+
+// ==================== 段评代理（fq-api 兼容） ====================
+
+/// 从 fq-api 章节 URL 提取 `(origin_base, book_id, item_id)`。
+/// 兼容两种标准格式：
+/// - `https://host/chapter/{book_id}/{item_id}`（legado-booksource-full）
+/// - `https://host/api/book/{book_id}/chapter/{item_id}`（Rust fq-api / Worker）
+pub(crate) fn parse_fq_chapter_url(chapter_url: &str) -> Option<(String, String, String)> {
+    let parsed = url::Url::parse(chapter_url.trim()).ok()?;
+    let scheme = parsed.scheme();
+    if scheme != "http" && scheme != "https" {
+        return None;
+    }
+    let host = parsed.host_str()?;
+    let origin = match parsed.port() {
+        Some(port) => format!("{scheme}://{host}:{port}"),
+        None => format!("{scheme}://{host}"),
+    };
+    let segs: Vec<&str> = parsed.path_segments()?.filter(|s| !s.is_empty()).collect();
+    let (book_id, item_id) = match segs.as_slice() {
+        ["chapter", b, i] => (*b, *i),
+        ["api", "book", b, "chapter", i] => (*b, *i),
+        ["api", "book", b, "chapter", i, "raw"] => (*b, *i),
+        _ => return None,
+    };
+    if !book_id.bytes().all(|b| b.is_ascii_digit())
+        || !item_id.bytes().all(|b| b.is_ascii_digit())
+        || book_id.len() < 4
+        || item_id.len() < 4
+    {
+        return None;
+    }
+    let base = std::env::var("READER_FQ_API_BASE")
+        .ok()
+        .map(|s| s.trim().trim_end_matches('/').to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or(origin);
+    Some((base, book_id.to_string(), item_id.to_string()))
+}
+
+async fn fetch_fq_json(target_url: &str) -> Result<Value, String> {
+    crate::service::crawler::validate_source_target(target_url)
+        .await
+        .map_err(|e| format!("段评目标地址被拦截: {e}"))?;
+    let client = crate::service::crawler::shared_http_client();
+    let resp = client
+        .get(target_url)
+        .timeout(std::time::Duration::from_secs(12))
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("请求段评服务失败: {e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("段评服务返回 HTTP {}", resp.status().as_u16()));
+    }
+    let body: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("解析段评 JSON 失败: {e}"))?;
+    let code = body.get("code").and_then(|v| v.as_i64()).unwrap_or(0);
+    if code != 0 {
+        let msg = body
+            .get("message")
+            .and_then(|v| v.as_str())
+            .unwrap_or("段评服务返回异常");
+        return Err(msg.to_string());
+    }
+    Ok(body.get("data").cloned().unwrap_or(Value::Null))
+}
+
+/// GET `/reader3/paragraphComments/stats?chapterUrl=...`：整章每段评论统计（非 fq-api 章节安全返回空统计）
+pub async fn paragraph_comment_stats(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(ret) = resolve_namespace(&state, &params, &headers).await {
+        return Json(ret).into_response();
+    }
+    let chapter_url = params.get("chapterUrl").map(String::as_str).unwrap_or("");
+    let Some((base, book_id, item_id)) = parse_fq_chapter_url(chapter_url) else {
+        return Json(ReturnData::ok(serde_json::json!({
+            "supported": false,
+            "total": 0,
+            "paragraph_count": 0,
+            "item_version": "",
+            "paragraphs": []
+        })))
+        .into_response();
+    };
+    let target = format!("{base}/api/book/{book_id}/chapter/{item_id}/comments");
+    match fetch_fq_json(&target).await {
+        Ok(mut data) => {
+            if let Some(obj) = data.as_object_mut() {
+                obj.insert("supported".into(), Value::Bool(true));
+            }
+            Json(ReturnData::ok(data)).into_response()
+        }
+        Err(err) => {
+            tracing::debug!(url = %target, error = %err, "获取 fq-api 段评统计失败，降级为空");
+            Json(ReturnData::ok(serde_json::json!({
+                "supported": false,
+                "total": 0,
+                "paragraph_count": 0,
+                "item_version": "",
+                "paragraphs": []
+            })))
+            .into_response()
+        }
+    }
+}
+
+/// GET `/reader3/paragraphComments/list?chapterUrl=...&paraIndex=...&count=20&cursor=&sort=0&itemVersion=`
+pub async fn paragraph_comment_list(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(ret) = resolve_namespace(&state, &params, &headers).await {
+        return Json(ret).into_response();
+    }
+    let chapter_url = params.get("chapterUrl").map(String::as_str).unwrap_or("");
+    let Some((base, book_id, item_id)) = parse_fq_chapter_url(chapter_url) else {
+        return Json(ReturnData::err("当前章节不支持段评")).into_response();
+    };
+    let para_index: i64 = params
+        .get("paraIndex")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
+    let count: u32 = params
+        .get("count")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20)
+        .clamp(1, 50);
+    let sort: i64 = params.get("sort").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let cursor = params.get("cursor").map(String::as_str).unwrap_or("");
+    let item_version = params.get("itemVersion").map(String::as_str).unwrap_or("");
+
+    let mut target = format!(
+        "{base}/api/book/{book_id}/chapter/{item_id}/comments/{para_index}?count={count}&sort={sort}"
+    );
+    if !cursor.is_empty() {
+        target.push_str("&cursor=");
+        target.push_str(&urlencoding::encode(cursor));
+    }
+    if !item_version.is_empty() {
+        target.push_str("&item_version=");
+        target.push_str(&urlencoding::encode(item_version));
+    }
+    match fetch_fq_json(&target).await {
+        Ok(data) => Json(ReturnData::ok(data)).into_response(),
+        Err(err) => Json(ReturnData::err(err)).into_response(),
+    }
+}
+
+/// GET `/reader3/paragraphComments/replies?chapterUrl=...&commentId=...&count=20&cursor=`
+pub async fn paragraph_comment_replies(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    if let Err(ret) = resolve_namespace(&state, &params, &headers).await {
+        return Json(ret).into_response();
+    }
+    let chapter_url = params.get("chapterUrl").map(String::as_str).unwrap_or("");
+    let comment_id = params
+        .get("commentId")
+        .map(String::as_str)
+        .unwrap_or("")
+        .trim();
+    if comment_id.is_empty()
+        || !comment_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+    {
+        return Json(ReturnData::err("无效的评论 ID")).into_response();
+    }
+    let Some((base, _, _)) = parse_fq_chapter_url(chapter_url) else {
+        return Json(ReturnData::err("当前章节不支持段评")).into_response();
+    };
+    let count: u32 = params
+        .get("count")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(20)
+        .clamp(1, 50);
+    let cursor = params.get("cursor").map(String::as_str).unwrap_or("");
+    let mut target = format!("{base}/api/comment/{comment_id}/replies?count={count}");
+    if !cursor.is_empty() {
+        target.push_str("&cursor=");
+        target.push_str(&urlencoding::encode(cursor));
+    }
+    match fetch_fq_json(&target).await {
+        Ok(data) => Json(ReturnData::ok(data)).into_response(),
+        Err(err) => Json(ReturnData::err(err)).into_response(),
+    }
+}
+
+#[cfg(test)]
+mod fq_comment_tests {
+    use super::parse_fq_chapter_url;
+
+    #[test]
+    fn parses_both_fq_chapter_url_formats() {
+        let a = parse_fq_chapter_url(
+            "https://fq-full.oyufen.com/chapter/7276384138653862966/7283421685154480674",
+        )
+        .expect("should parse /chapter/{book}/{item}");
+        assert_eq!(a.0, "https://fq-full.oyufen.com");
+        assert_eq!(a.1, "7276384138653862966");
+        assert_eq!(a.2, "7283421685154480674");
+
+        let b = parse_fq_chapter_url(
+            "http://127.0.0.1:18080/api/book/7276384138653862966/chapter/7283421685154480674?x=1",
+        )
+        .expect("should parse /api/book/{book}/chapter/{item}");
+        assert_eq!(b.0, "http://127.0.0.1:18080");
+        assert_eq!(b.1, "7276384138653862966");
+        assert_eq!(b.2, "7283421685154480674");
+
+        assert!(parse_fq_chapter_url("https://example.com/novel/abc/def").is_none());
+        assert!(parse_fq_chapter_url("cache://book/1").is_none());
+    }
+}

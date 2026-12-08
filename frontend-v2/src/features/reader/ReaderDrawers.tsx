@@ -255,7 +255,7 @@ export function TocSheet({
                 <span className="min-w-0 truncate text-ink-secondary">
                   {cacheProgress.title || "缓存中…"}
                 </span>
-                <span className="shrink-0 font-mono text-[11px] tabular-nums text-accent">
+                <span className="shrink-0 font-mono text-xs tabular-nums text-accent">
                   {cacheProgress.cached} / {cacheProgress.total} ({cachePct}%)
                 </span>
               </div>
@@ -265,7 +265,7 @@ export function TocSheet({
                   style={{ width: `${cachePct}%` }}
                 />
               </div>
-              <div className="flex items-center justify-between text-[11px] text-ink-muted">
+              <div className="flex items-center justify-between text-xs text-ink-muted">
                 <span>
                   成功 {cacheProgress.successCount ?? cacheProgress.cached}
                   {cacheProgress.failedCount ? ` · 失败 ${cacheProgress.failedCount}` : ""}
@@ -273,7 +273,7 @@ export function TocSheet({
                 <button
                   type="button"
                   onClick={() => void handleCancelCache()}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-full px-2 py-0.5 text-danger hover:bg-danger-soft"
+                  className="relative inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-danger hover:bg-danger-soft before:absolute before:-inset-1 before:content-['']"
                 >
                   <X className="size-3" />
                   <span>取消缓存</span>
@@ -453,7 +453,7 @@ export function TocSheet({
                         ) : null}
                         <span
                           className={cn(
-                            "w-8 shrink-0 font-mono text-[11px] tabular-nums",
+                            "w-8 shrink-0 font-mono text-xs tabular-nums",
                             isCurrent ? "text-accent" : "text-ink-muted",
                           )}
                         >
@@ -468,7 +468,7 @@ export function TocSheet({
                           {ch.title}
                         </span>
                         {ch.chapterWordCount ? (
-                          <span className="shrink-0 text-[10px] tabular-nums text-ink-muted">
+                          <span className="shrink-0 text-xs tabular-nums text-ink-muted">
                             {ch.chapterWordCount >= 1000
                               ? `${(ch.chapterWordCount / 1000).toFixed(1)}k`
                               : `${ch.chapterWordCount}字`}
@@ -510,7 +510,7 @@ export function TocSheet({
                 </div>
               ) : (
                 <div className="space-y-2">
-                  <p className="px-1 text-[11px] text-ink-muted">
+                  <p className="px-1 text-xs text-ink-muted">
                     共命中 {hits.length} 处（最多展示 100 条）
                   </p>
                   {hits.map((hit, i) => (
@@ -731,7 +731,7 @@ export function NotesSheet({
               icon: <BookmarkIcon className="size-3.5" />,
               badge:
                 bookmarks.length > 0 ? (
-                  <span className="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] tabular-nums text-ink-secondary">
+                  <span className="rounded-full bg-subtle px-1.5 py-0.5 text-xs tabular-nums text-ink-secondary">
                     {bookmarks.length}
                   </span>
                 ) : null,
@@ -742,7 +742,7 @@ export function NotesSheet({
               icon: <Highlighter className="size-3.5" />,
               badge:
                 notes.length > 0 ? (
-                  <span className="rounded-full bg-subtle px-1.5 py-0.5 text-[10px] tabular-nums text-ink-secondary">
+                  <span className="rounded-full bg-subtle px-1.5 py-0.5 text-xs tabular-nums text-ink-secondary">
                     {notes.length}
                   </span>
                 ) : null,
@@ -769,7 +769,7 @@ export function NotesSheet({
                 <span className="truncate font-serif text-xs font-semibold text-ink">
                   {currentChapterTitle || `第 ${currentChapterIndex + 1} 章`}
                 </span>
-                <span className="shrink-0 font-mono text-[10px] text-ink-muted">
+                <span className="shrink-0 font-mono text-xs text-ink-muted">
                   第 {currentParaIndex + 1} 段
                 </span>
               </div>
@@ -816,7 +816,7 @@ export function NotesSheet({
                         <p className="truncate font-serif text-[13px] font-medium text-ink">
                           {bm.chapterName || bm.title}
                         </p>
-                        <p className="mt-0.5 text-[11px] tabular-nums text-ink-muted">
+                        <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
                           第 {bm.chapterIndex + 1} 章
                           {bm.createdAt ? ` · ${formatRelativeTime(bm.createdAt)}` : ""}
                         </p>
@@ -828,7 +828,7 @@ export function NotesSheet({
                           e.stopPropagation();
                           void handleDeleteBookmark(bm);
                         }}
-                        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-70 transition-colors hover:bg-danger-soft hover:text-danger group-hover:opacity-100"
+                        className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-70 transition-colors hover:bg-danger-soft hover:text-danger group-hover:opacity-100 before:absolute before:-inset-1.5 before:content-['']"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -865,7 +865,7 @@ export function NotesSheet({
                     type="button"
                     onClick={() => setColorFilter(item.value)}
                     className={cn(
-                      "inline-flex cursor-pointer items-center gap-1.5 py-1 text-xs transition-colors sm:rounded-full sm:border sm:px-2.5",
+                      "inline-flex min-h-9 cursor-pointer items-center gap-1.5 py-1.5 text-xs transition-colors sm:rounded-full sm:border sm:px-3",
                       colorFilter === item.value
                         ? "font-semibold text-accent sm:border-accent/40 sm:bg-accent-soft sm:font-medium"
                         : "text-ink-muted hover:text-ink sm:border-line sm:bg-elevated/60 sm:text-ink-secondary sm:hover:bg-subtle",
@@ -918,7 +918,7 @@ export function NotesSheet({
                           removeNote(bookUrl, n.id);
                           notify.info("已删除划线");
                         }}
-                        className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-70 transition-colors hover:bg-danger-soft hover:text-danger group-hover:opacity-100"
+                        className="relative flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-ink-muted opacity-70 transition-colors hover:bg-danger-soft hover:text-danger group-hover:opacity-100 before:absolute before:-inset-1.5 before:content-['']"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -928,7 +928,7 @@ export function NotesSheet({
                         {n.note}
                       </p>
                     ) : null}
-                    <p className="mt-2 truncate text-[11px] text-ink-muted">
+                    <p className="mt-2 truncate text-xs text-ink-muted">
                       {n.chapterTitle || `第 ${n.chapterIndex + 1} 章`} ·{" "}
                       {formatRelativeTime(n.createdAt)}
                     </p>

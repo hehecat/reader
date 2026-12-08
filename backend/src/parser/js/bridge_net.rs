@@ -15,8 +15,8 @@ use boa_engine::{Context, JsArgs, JsResult, JsString, JsValue, NativeFunction};
 use serde_json::Value as JsonValue;
 
 use super::runtime::{
-    bind, block_on_task, js_native_error, js_value_to_json, js_value_to_string, JsBridge,
-    JsBridgeInner, BRIDGE_WAIT_TIMEOUT,
+    bind, block_on_bridge, block_on_task, js_native_error, js_value_to_json, js_value_to_string,
+    JsBridge, JsBridgeInner, BRIDGE_WAIT_TIMEOUT,
 };
 
 /// 注册 `cookie` 全局对象（legado CookieStore shim——按用户命名空间读写爬虫层 cookie）
@@ -75,7 +75,7 @@ fn cookie_remove(
             crate::service::crawler::remove_cookie_for(&ns, &url).await;
             Ok::<_, anyhow::Error>(())
         };
-        let _ = block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "cookie.removeCookie");
+        let _ = block_on_bridge(inner, fut, "cookie.removeCookie");
     }
     Ok(JsValue::undefined())
 }
@@ -93,7 +93,7 @@ fn cookie_get(inner: &JsBridgeInner, args: &[JsValue], context: &mut Context) ->
             .unwrap_or_default();
         Ok::<_, anyhow::Error>(cookie)
     };
-    match block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "cookie.getCookie") {
+    match block_on_bridge(inner, fut, "cookie.getCookie") {
         Ok(cookie) => Ok(JsValue::from(JsString::from(cookie))),
         Err(_) => Ok(JsValue::from(JsString::from(""))),
     }
@@ -117,7 +117,7 @@ fn cookie_get_key(
             .unwrap_or_default();
         Ok::<_, anyhow::Error>(cookie_map(&cookie).get(&key).cloned().unwrap_or_default())
     };
-    match block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "cookie.getKey") {
+    match block_on_bridge(inner, fut, "cookie.getKey") {
         Ok(v) => Ok(JsValue::from(JsString::from(v))),
         Err(_) => Ok(JsValue::from(JsString::from(""))),
     }
@@ -133,7 +133,7 @@ fn cookie_set(inner: &JsBridgeInner, args: &[JsValue], context: &mut Context) ->
             crate::service::crawler::set_cookie_for(&ns, &url, &cookie).await;
             Ok::<_, anyhow::Error>(())
         };
-        let _ = block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "cookie.setCookie");
+        let _ = block_on_bridge(inner, fut, "cookie.setCookie");
     }
     Ok(JsValue::undefined())
 }
@@ -164,7 +164,7 @@ fn cookie_replace(
             crate::service::crawler::set_cookie_for(&ns, &url, &merged).await;
             Ok::<_, anyhow::Error>(())
         };
-        let _ = block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "cookie.replaceCookie");
+        let _ = block_on_bridge(inner, fut, "cookie.replaceCookie");
     }
     Ok(JsValue::undefined())
 }
@@ -192,7 +192,7 @@ pub(super) fn java_get_cookie(
         };
         Ok::<_, anyhow::Error>(out)
     };
-    match block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "java.getCookie") {
+    match block_on_bridge(inner, fut, "java.getCookie") {
         Ok(v) => Ok(JsValue::from(JsString::from(v))),
         Err(_) => Ok(JsValue::from(JsString::from(""))),
     }
@@ -463,7 +463,7 @@ pub(super) fn java_start_browser_await(
         solve_page(ns, fut_url, cookies, title).await
     };
     let (html, cookies, _user_agent) =
-        match block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "java.startBrowserAwait") {
+        match block_on_bridge(inner, fut, "java.startBrowserAwait") {
             Ok(v) => v,
             Err(e) => {
                 return Err(js_native_error(format!(
@@ -773,7 +773,7 @@ fn java_ajax_fetch(
         .await?;
         Ok::<_, anyhow::Error>((resp.body, resp.url, resp.status))
     };
-    match block_on_task(fut, BRIDGE_WAIT_TIMEOUT, op) {
+    match block_on_bridge(inner, fut, op) {
         Ok((body, final_url, status)) => Ok((body, final_url, status)),
         Err(e) => {
             let msg = format!("{op} 失败（{url}）: {e}");
@@ -816,7 +816,7 @@ pub(super) fn java_http_fetch(
         }
         crate::service::crawler::fetch(&fut_url, &headers, 15, &fut_method, None, None, None).await
     };
-    let resp = match block_on_task(fut, BRIDGE_WAIT_TIMEOUT, "java-http") {
+    let resp = match block_on_bridge(inner, fut, "java-http") {
         Ok(r) => r,
         Err(e) => return Err(js_native_error(format!("java {method} 失败（{url}）: {e}"))),
     };

@@ -269,7 +269,7 @@ export function Sheet({
                     type="button"
                     onClick={onClose}
                     aria-label="关闭面板"
-                    className="relative flex size-8 cursor-pointer items-center justify-center rounded-full text-ink-muted outline-none transition-colors before:absolute before:-inset-1 before:content-[''] hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 active:bg-hover"
+                    className="relative flex size-8 cursor-pointer items-center justify-center rounded-full text-ink-muted outline-none transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-subtle hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/55 active:bg-hover"
                   >
                     <X className="size-4" />
                   </button>

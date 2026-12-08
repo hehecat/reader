@@ -838,7 +838,7 @@ export default function PurifyWorkspace() {
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-subtle/40 p-3">
+        <div className="grid grid-cols-2 gap-3 border-y border-line/70 py-3">
           <label className="flex items-center justify-between gap-2 text-xs text-ink">
             <span>使用正则</span>
             <Switch checked={draft.isRegex} onChange={(v) => setDraft({ ...draft, isRegex: v })} />
@@ -865,7 +865,7 @@ export default function PurifyWorkspace() {
       </div>
 
       {/* Live Purify Preview Sandbox */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-line bg-subtle/35 p-4">
+      <div className="flex flex-col gap-3 border-y border-line/70 py-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <Wand2 className="size-4 shrink-0 text-accent" />
@@ -1290,11 +1290,11 @@ export default function PurifyWorkspace() {
         {/* Left List */}
         <div className="min-w-0 flex-1">
           {rulesQuery.isLoading ? (
-            <div className="flex justify-center py-16 md:rounded-2xl md:border md:border-line md:bg-elevated">
+            <div className="flex justify-center py-16">
               <Spinner label="加载净化规则…" />
             </div>
           ) : filteredRules.length === 0 ? (
-            <div className="md:rounded-2xl md:border md:border-line md:bg-elevated">
+            <div className="border-y border-line/70">
               <EmptyView
                 icon={<Sparkles className="size-5" />}
                 title={keyword ? "没有匹配的净化规则" : "尚未添加正文净化规则"}
@@ -1308,7 +1308,7 @@ export default function PurifyWorkspace() {
               />
             </div>
           ) : (
-            <div className="divide-y divide-line/70 border-y border-line/70 md:divide-line md:overflow-hidden md:rounded-2xl md:border md:border-line md:bg-elevated">
+            <div className="divide-y divide-line/70 border-y border-line/70">
               {filteredRules.map((rule) => {
                 const isSelected = draft.id === rule.id;
                 const isChecked = selectedIds.has(rule.id);

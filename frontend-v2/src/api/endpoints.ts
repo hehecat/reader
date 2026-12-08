@@ -1,4 +1,4 @@
-import { apiGet, apiPost, openSseStream, type SseCallbacks } from "./client";
+import { apiGet, apiPost, buildUrl, openSseStream, type SseCallbacks } from "./client";
 import type {
   Book,
   BookChapter,
@@ -153,8 +153,10 @@ export const booksApi = {
 
   // Groups
   getGroups: () => apiGet<BookGroupWithCount[]>("/reader3/getBookGroups"),
-  saveGroup: (group: Partial<BookGroup> & { name: string }) =>
+  saveGroup: (group: Partial<BookGroup> & { name: string; isPrivate?: boolean }) =>
     apiPost<BookGroup>("/reader3/saveBookGroup", group),
+  exportBookUrl: (bookUrl: string, format: "txt" | "epub") =>
+    buildUrl("/reader3/exportBook", { url: bookUrl, format }, true),
   deleteGroup: (id: number) => apiPost<string>("/reader3/deleteBookGroup", { id }),
   setBookGroup: (bookUrl: string, groupId: number) =>
     apiPost<null>("/reader3/saveBookGroupId", { bookUrl, groupId }),
@@ -364,4 +366,112 @@ export const featuresApi = {
     apiPost<string>("/reader3/file/delete", { home, path }),
   deleteFiles: (paths: string[], home = "__WEBDAV__") =>
     apiPost<{ deleted: number; failed: number }>("/reader3/file/deleteMulti", { home, paths }),
+
+  // Paragraph Comments (fq-api compatible)
+  getParagraphCommentStats: (chapterUrl: string, signal?: AbortSignal) =>
+    apiGet<ParagraphCommentStats>("/reader3/paragraphComments/stats", { chapterUrl }, { signal }),
+  getParagraphComments: (
+    params: {
+      chapterUrl: string;
+      paraIndex: number;
+      count?: number;
+      cursor?: string;
+      sort?: number;
+      itemVersion?: string;
+    },
+    signal?: AbortSignal,
+  ) =>
+    apiGet<ParagraphCommentListResponse>(
+      "/reader3/paragraphComments/list",
+      {
+        chapterUrl: params.chapterUrl,
+        paraIndex: params.paraIndex,
+        count: params.count ?? 20,
+        cursor: params.cursor ?? "",
+        sort: params.sort ?? 0,
+        itemVersion: params.itemVersion ?? "",
+      },
+      { signal },
+    ),
+  getParagraphCommentReplies: (
+    params: {
+      chapterUrl: string;
+      commentId: string;
+      count?: number;
+      cursor?: string;
+    },
+    signal?: AbortSignal,
+  ) =>
+    apiGet<ParagraphCommentRepliesResponse>(
+      "/reader3/paragraphComments/replies",
+      {
+        chapterUrl: params.chapterUrl,
+        commentId: params.commentId,
+        count: params.count ?? 20,
+        cursor: params.cursor ?? "",
+      },
+      { signal },
+    ),
 };
+
+export interface ParagraphCommentBucket {
+  para_index: number;
+  count: number;
+  user_count?: number;
+  is_author_comment?: boolean;
+  comment_ids?: string[];
+  bubble_data?: Record<string, number>;
+}
+
+export interface ParagraphCommentStats {
+  supported?: boolean;
+  book_id?: string;
+  item_id?: string;
+  item_version?: string;
+  total: number;
+  paragraph_count: number;
+  paragraphs: ParagraphCommentBucket[];
+}
+
+export interface ParagraphCommentImage {
+  url: string;
+  width?: number;
+  height?: number;
+}
+
+export interface ParagraphCommentItem {
+  comment_id?: string;
+  reply_id?: string;
+  user_id?: string;
+  user_name?: string;
+  avatar?: string;
+  text?: string;
+  images?: ParagraphCommentImage[];
+  create_time?: number;
+  digg_count?: number;
+  reply_count?: number;
+  is_author?: boolean;
+  is_vip?: boolean;
+  titles?: string[];
+  reply_to_user_name?: string;
+  para_index?: number;
+  para_src_content?: string;
+}
+
+export interface ParagraphCommentListResponse {
+  book_id?: string;
+  item_id?: string;
+  para_index: number;
+  comments: ParagraphCommentItem[];
+  cursor: string;
+  has_more: boolean;
+  total: number;
+}
+
+export interface ParagraphCommentRepliesResponse {
+  comment_id: string;
+  replies: ParagraphCommentItem[];
+  cursor: string;
+  has_more: boolean;
+  total: number;
+}

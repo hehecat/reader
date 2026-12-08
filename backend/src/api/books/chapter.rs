@@ -47,6 +47,110 @@ struct LocalRuleChaptersPayload {
     chapters: Vec<LocalChapterItem>,
 }
 
+/// 兼容月读（MoonSource reader3 模式）正文返回：同时提供 `content`（网页端）与 `text`（月读）
+#[derive(serde::Serialize)]
+struct CompatContentPayload {
+    content: String,
+    text: String,
+}
+
+fn text_content_response(content: String, compat_mode: bool) -> Response {
+    if compat_mode {
+        ReturnData::ok_typed(CompatContentPayload {
+            text: content.clone(),
+            content,
+        })
+        .into_response()
+    } else {
+        ReturnData::ok_typed(ContentPayload { content }).into_response()
+    }
+}
+
+/// 读取书架书籍目录（优先目录缓存，未命中则按书源拉取并回填缓存），供月读兼容与整本导出复用
+pub(super) async fn load_book_chapters_cached_or_fetch(
+    state: &AppState,
+    namespace: &str,
+    book: &crate::model::Book,
+) -> Result<Vec<crate::model::book_chapter::BookChapter>, String> {
+    let mut toc_url = if !book.toc_url.is_empty() {
+        book.toc_url.clone()
+    } else {
+        book.book_url.clone()
+    };
+    for candidate in [toc_url.as_str(), book.book_url.as_str()] {
+        if candidate.is_empty() {
+            continue;
+        }
+        if let Ok(Some(cached)) = state
+            .storage
+            .get_toc_cache(namespace, candidate, toc_cache_ttl_ms())
+            .await
+        {
+            if let Ok(chapters) =
+                serde_json::from_str::<Vec<crate::model::book_chapter::BookChapter>>(&cached)
+            {
+                if !chapters.is_empty() {
+                    return Ok(chapters);
+                }
+            }
+        }
+    }
+    let Some(source) =
+        resolve_book_source_for_url(state, namespace, &book.origin, &toc_url).await
+    else {
+        return Err("书源不存在".to_string());
+    };
+    // 书架记录缺少 toc_url 时（如番茄等接口书源 bookUrl != tocUrl），先解析书籍详情拿到真实 toc_url 再查缓存/拉目录
+    if book.toc_url.is_empty() && !book.book_url.is_empty() {
+        if let Ok(info) = crate::service::book::fetch_book_info(
+            namespace,
+            &book.book_url,
+            &source,
+            Some(book.name.as_str()),
+        )
+        .await
+        {
+            if let Some(resolved_toc) = info.toc_url.filter(|u| !u.is_empty() && u != &toc_url) {
+                toc_url = resolved_toc;
+                if let Ok(Some(cached)) = state
+                    .storage
+                    .get_toc_cache(namespace, &toc_url, toc_cache_ttl_ms())
+                    .await
+                {
+                    if let Ok(chapters) = serde_json::from_str::<
+                        Vec<crate::model::book_chapter::BookChapter>,
+                    >(&cached)
+                    {
+                        if !chapters.is_empty() {
+                            return Ok(chapters);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let chapters = crate::service::book::analyze_toc(
+        namespace,
+        &toc_url,
+        &source,
+        20,
+        Some(book.name.as_str()),
+        &book.book_url,
+    )
+    .await
+    .map_err(|e| format!("获取目录失败: {e}"))?;
+    if chapters.is_empty() {
+        return Err("目录为空".to_string());
+    }
+    if let Ok(json_str) = serde_json::to_string(&chapters) {
+        let _ = state
+            .storage
+            .cache_toc(namespace, &toc_url, &toc_url, &json_str)
+            .await;
+    }
+    Ok(chapters)
+}
+
 /// 按当前用户启用的净化规则处理章节正文（`get_replace_rules` 走内存 LRU 缓存，零 SQL 开销）
 pub(super) async fn purify_book_content(
     state: &AppState,
@@ -402,14 +506,62 @@ pub async fn get_book_content(
         Err(ret) => return Json(ret).into_response(),
     };
     let body_json = body.and_then(|b| serde_json::from_slice::<Value>(&b).ok());
-    let mut chapter_url = param_of(&params, body_json.as_ref(), "chapterUrl");
+    let raw_chapter_url = param_of(&params, body_json.as_ref(), "chapterUrl");
+    let raw_url = param_of(&params, body_json.as_ref(), "url");
+    let raw_index_str = param_of(&params, body_json.as_ref(), "index");
+    let raw_index_parsed = raw_index_str.parse::<i64>().ok();
+    let index_hint = raw_index_parsed.filter(|i| *i >= 0);
+
+    let mut chapter_url = raw_chapter_url.clone();
+    let mut book_url = param_of(&params, body_json.as_ref(), "bookUrl");
+    let mut bs_param = param_of(&params, body_json.as_ref(), "bookSource");
+    let mut chapter_title_param = param_of(&params, body_json.as_ref(), "title");
+    let mut compat_book_url_mode = false;
+
     if chapter_url.is_empty() {
-        chapter_url = param_of(&params, body_json.as_ref(), "url");
+        if raw_url.is_empty() {
+            return Json(ReturnData::err("请输入章节链接")).into_response();
+        }
+        // 兼容月读 reader3 模式：未传 chapterUrl，且 url 指向当前用户书架中的书籍 URL + index
+        if !raw_url.starts_with("local://") && !raw_url.starts_with("cache://") {
+            if let Ok(Some(matched_book)) = state.storage.find_book(&namespace, &raw_url).await {
+                compat_book_url_mode = true;
+                let Some(req_idx) = raw_index_parsed.filter(|i| *i >= 0) else {
+                    return Json(ReturnData::err("章节序号无效")).into_response();
+                };
+                let chapters = match load_book_chapters_cached_or_fetch(
+                    &state,
+                    &namespace,
+                    &matched_book,
+                )
+                .await
+                {
+                    Ok(list) => list,
+                    Err(msg) => return Json(ReturnData::err(msg)).into_response(),
+                };
+                let target = chapters
+                    .get(req_idx as usize)
+                    .or_else(|| chapters.iter().find(|c| c.index == req_idx));
+                let Some(ch) = target else {
+                    return Json(ReturnData::err("章节序号超出目录范围")).into_response();
+                };
+                chapter_url = ch.url.clone();
+                if book_url.is_empty() {
+                    book_url = matched_book.book_url.clone();
+                }
+                if bs_param.is_empty() {
+                    bs_param = matched_book.origin.clone();
+                }
+                if chapter_title_param.is_empty() {
+                    chapter_title_param = ch.title.clone();
+                }
+            } else {
+                chapter_url = raw_url;
+            }
+        } else {
+            chapter_url = raw_url;
+        }
     }
-    let index_hint = param_of(&params, body_json.as_ref(), "index")
-        .parse::<i64>()
-        .ok()
-        .filter(|i| *i >= 0);
     let cache_only = param_of(&params, body_json.as_ref(), "cache")
         .parse::<i64>()
         .unwrap_or(0)
@@ -475,19 +627,17 @@ pub async fn get_book_content(
                     cached_meta.as_ref().map(|b| b.origin.as_str()),
                 )
                 .await;
-                return ReturnData::ok_typed(ContentPayload { content }).into_response();
+                return text_content_response(content, compat_book_url_mode);
             }
         }
         return Json(ReturnData::err("本地缓存里没有这一章, 源站当前不可用")).into_response();
     }
-    let bs_param = param_of(&params, body_json.as_ref(), "bookSource");
     let Some(source) =
         resolve_book_source_for_url(&state, &namespace, &bs_param, &chapter_url).await
     else {
         return Json(ReturnData::err("书源不存在")).into_response();
     };
     let mut book_type = source.book_source_type.clamp(0, 4);
-    let book_url = param_of(&params, body_json.as_ref(), "bookUrl");
     let mut shelf_book: Option<crate::model::book::Book> = None;
     if !book_url.is_empty() && !book_url.starts_with("local://") {
         if let Ok(Some(b)) = state.storage.find_book(&namespace, &book_url).await {
@@ -497,7 +647,6 @@ pub async fn get_book_content(
             shelf_book = Some(b);
         }
     }
-    let chapter_title_param = param_of(&params, body_json.as_ref(), "title");
     let chapter_title_ctx =
         (!chapter_title_param.is_empty()).then_some(chapter_title_param.as_str());
     let book_name_ctx = shelf_book.as_ref().map(|b| b.name.as_str());
@@ -680,7 +829,7 @@ pub async fn get_book_content(
                     Some(&source.book_source_url),
                 )
                 .await;
-                return ReturnData::ok_typed(ContentPayload { content }).into_response();
+                return text_content_response(content, compat_book_url_mode);
             }
         }
     }
@@ -710,7 +859,11 @@ pub async fn get_book_content(
                 && state.storage.config.cache_chapter_content
             {
                 let idx = crate::util::md5::chapter_url_hash(&chapter_url);
-                let title = param_of(&params, body_json.as_ref(), "title");
+                let title = if !chapter_title_param.is_empty() {
+                    chapter_title_param.clone()
+                } else {
+                    param_of(&params, body_json.as_ref(), "title")
+                };
                 let _ = state
                     .storage
                     .cache_chapter_content(&namespace, &book_url, idx, &title, &content)
@@ -736,7 +889,7 @@ pub async fn get_book_content(
                 Some(&source.book_source_url),
             )
             .await;
-            ReturnData::ok_typed(ContentPayload { content }).into_response()
+            text_content_response(content, compat_book_url_mode)
         }
         Err(e) => {
             tracing::error!("getBookContent 失败 [{chapter_url}]: {e}");

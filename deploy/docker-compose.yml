@@ -23,6 +23,9 @@ services:
       # 搜索抓取重试次数(死源排空速度); 源站普遍慢时可下调
       READER_HTTP_RETRIES: "1"
       READER_BROWSER_FIRST: "0"
+      # 低内存部署可设 READER_CAMOUFOX_DISABLE=1 彻底关闭 camoufox（仅 ~20MB 内存）；默认惰性启动不预热
+      READER_CAMOUFOX_DISABLE: "${READER_CAMOUFOX_DISABLE:-0}"
+      CAMOUFOX_SOLVER_PREWARM: "${CAMOUFOX_SOLVER_PREWARM:-0}"
       # SQLite WAL 连接池上限
       READER_DB_MAX_CONNECTIONS: "${READER_DB_MAX_CONNECTIONS:-24}"
       # 默认单用户免登录；多用户安全模式可在 .env 设为 multi + true 并填写邀请码

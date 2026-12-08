@@ -431,7 +431,7 @@ export function TtsPlayerBar({
           transition={reduced ? { duration: 0.14 } : SPRING_POP}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            "fixed left-1/2 z-35 -translate-x-1/2 safe-t transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            "fixed left-1/2 z-40 -translate-x-1/2 safe-t transition-[top] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]",
             topPositionClass,
             expanded ? "w-[min(94vw,438px)]" : "w-[min(92vw,324px)]",
           )}
@@ -462,7 +462,7 @@ export function TtsPlayerBar({
                   <p className="truncate font-serif text-xs font-medium text-[#F7F3EB]">
                     {currentSnippet}
                   </p>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-[10px] tabular-nums text-white/55">
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs tabular-nums text-white/55">
                     <span>
                       第 {Math.min(activeParaIndex + 1, Math.max(1, paragraphs.length))} /{" "}
                       {Math.max(1, paragraphs.length)} 段
@@ -478,7 +478,7 @@ export function TtsPlayerBar({
                   type="button"
                   aria-label={playing ? "暂停朗读" : "继续朗读"}
                   onClick={() => setPlaying((p) => !p)}
-                  className="flex size-7.5 shrink-0 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-[#0c1a14] shadow-sm transition-transform hover:brightness-110 active:scale-95"
+                  className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-[#0c1a14] shadow-sm transition-transform hover:brightness-110 active:scale-95 before:absolute before:-inset-1 before:content-['']"
                 >
                   {playing ? (
                     <Pause className="size-3.5 fill-current" />
@@ -492,7 +492,7 @@ export function TtsPlayerBar({
                 type="button"
                 aria-label={expanded ? "收起听书面板" : "展开听书面板"}
                 onClick={() => setExpanded((v) => !v)}
-                className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white"
+                className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/65 transition-colors hover:bg-white/10 hover:text-white before:absolute before:-inset-1 before:content-['']"
               >
                 {expanded ? (
                   <ChevronUp className="size-3.5" />
@@ -510,7 +510,7 @@ export function TtsPlayerBar({
                   setExpanded(false);
                   onClose();
                 }}
-                className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                className="relative flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white before:absolute before:-inset-1 before:content-['']"
               >
                 <X className="size-3.5" />
               </button>
@@ -533,7 +533,7 @@ export function TtsPlayerBar({
                       type="button"
                       onClick={handleCycleRate}
                       title="切换语速"
-                      className="h-8 shrink-0 cursor-pointer rounded-full bg-white/10 px-3 font-mono text-[11px] font-medium tabular-nums text-emerald-300 transition-colors hover:bg-white/16"
+                      className="h-10 shrink-0 cursor-pointer rounded-full bg-white/10 px-3 font-mono text-xs font-medium tabular-nums text-emerald-300 transition-colors hover:bg-white/16"
                     >
                       {ttsRate.toFixed(1)}x
                     </button>
@@ -544,7 +544,7 @@ export function TtsPlayerBar({
                         aria-label="上一段"
                         disabled={activeParaIndex <= 0}
                         onClick={() => handleStep(-1)}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/85 transition-colors hover:bg-white/16 disabled:pointer-events-none disabled:opacity-35"
+                        className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/85 transition-colors hover:bg-white/16 disabled:pointer-events-none disabled:opacity-35"
                       >
                         <SkipBack className="size-3.5" />
                       </button>
@@ -553,7 +553,7 @@ export function TtsPlayerBar({
                         type="button"
                         aria-label={playing ? "暂停朗读" : "继续朗读"}
                         onClick={() => setPlaying((p) => !p)}
-                        className="flex h-9 w-16 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-[#0c1a14] shadow-md transition-transform hover:brightness-110 active:scale-95"
+                        className="flex h-11 w-16 cursor-pointer items-center justify-center rounded-full bg-emerald-500 text-[#0c1a14] shadow-md transition-transform hover:brightness-110 active:scale-95"
                       >
                         {playing ? (
                           <Pause className="size-4 fill-current" />
@@ -567,7 +567,7 @@ export function TtsPlayerBar({
                         aria-label="下一段"
                         disabled={activeParaIndex >= paragraphs.length - 1 && !hasNextChapter}
                         onClick={() => handleStep(1)}
-                        className="flex size-8 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/85 transition-colors hover:bg-white/16 disabled:pointer-events-none disabled:opacity-35"
+                        className="flex size-10 cursor-pointer items-center justify-center rounded-full bg-white/8 text-white/85 transition-colors hover:bg-white/16 disabled:pointer-events-none disabled:opacity-35"
                       >
                         <SkipForward className="size-3.5" />
                       </button>
@@ -578,7 +578,7 @@ export function TtsPlayerBar({
                       aria-label="语音引擎与音色设置"
                       onClick={() => setShowVoiceConfig((v) => !v)}
                       className={cn(
-                        "inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-[11px] font-medium transition-colors",
+                        "inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-medium transition-colors",
                         showVoiceConfig
                           ? "bg-emerald-500/20 text-emerald-300"
                           : "bg-white/10 text-white/80 hover:bg-white/16",
@@ -615,7 +615,7 @@ export function TtsPlayerBar({
                                 type="button"
                                 onClick={() => setTtsEngine(eng.id)}
                                 className={cn(
-                                  "cursor-pointer rounded-full py-1 text-[11px] font-medium transition-colors",
+                                  "min-h-9 cursor-pointer rounded-full py-1.5 text-xs font-medium transition-colors",
                                   ttsEngine === eng.id
                                     ? "bg-emerald-500 text-[#0c1a14]"
                                     : "text-white/70 hover:text-white",
@@ -640,7 +640,7 @@ export function TtsPlayerBar({
                                     type="button"
                                     onClick={() => setTtsVoice(v.id)}
                                     className={cn(
-                                      "flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs transition-colors",
+                                      "flex min-h-10 w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors",
                                       active
                                         ? "bg-emerald-500/20 font-medium text-emerald-300"
                                         : "text-white/75 hover:bg-white/8 hover:text-white",
@@ -652,7 +652,7 @@ export function TtsPlayerBar({
                               })
                             ) : ttsEngine === "http" ? (
                               httpTtsList.length === 0 ? (
-                                <p className="rounded-xl bg-white/6 px-3 py-2 text-[11px] text-white/55">
+                                <p className="rounded-xl bg-white/6 px-3 py-2 text-xs text-white/55">
                                   暂无自定义 HttpTTS 音源，可前往「设置 → 听书语音」添加。
                                 </p>
                               ) : (
@@ -667,7 +667,7 @@ export function TtsPlayerBar({
                                       type="button"
                                       onClick={() => setTtsVoice(item.name)}
                                       className={cn(
-                                        "flex w-full cursor-pointer items-center justify-between rounded-xl px-3 py-1.5 text-left text-xs transition-colors",
+                                        "flex min-h-10 w-full cursor-pointer items-center justify-between rounded-xl px-3 py-2 text-left text-xs transition-colors",
                                         active
                                           ? "bg-emerald-500/20 font-medium text-emerald-300"
                                           : "text-white/75 hover:bg-white/8 hover:text-white",
@@ -679,7 +679,7 @@ export function TtsPlayerBar({
                                 })
                               )
                             ) : browserVoices.length === 0 ? (
-                              <p className="rounded-xl bg-white/6 px-3 py-2 text-[11px] text-white/55">
+                              <p className="rounded-xl bg-white/6 px-3 py-2 text-xs text-white/55">
                                 使用系统默认中文语音
                               </p>
                             ) : (
@@ -691,14 +691,14 @@ export function TtsPlayerBar({
                                     type="button"
                                     onClick={() => setTtsVoice(v.voiceURI)}
                                     className={cn(
-                                      "flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-1.5 text-left text-xs transition-colors",
+                                      "flex min-h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs transition-colors",
                                       active
                                         ? "bg-emerald-500/20 font-medium text-emerald-300"
                                         : "text-white/75 hover:bg-white/8 hover:text-white",
                                     )}
                                   >
                                     <span className="truncate">{v.name}</span>
-                                    <span className="shrink-0 text-[10px] text-white/45">
+                                    <span className="shrink-0 text-xs text-white/45">
                                       {v.lang}
                                     </span>
                                   </button>

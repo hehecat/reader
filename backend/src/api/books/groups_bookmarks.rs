@@ -50,17 +50,25 @@ pub async fn save_book_group(
         Ok(v) => v,
         Err(_) => return Json(ReturnData::err("参数错误")).into_response(),
     };
-    let group: crate::model::BookGroup = match serde_json::from_value(v.clone()) {
+    let mut group: crate::model::BookGroup = match serde_json::from_value(v.clone()) {
         Ok(g) => g,
         Err(_) => return Json(ReturnData::err("参数错误")).into_response(),
     };
     if group.name.is_empty() {
         return Json(ReturnData::err("分组名称不能为空")).into_response();
     }
+    // 双向对齐 Legado 协议：show == !isPrivate
+    let explicit_show = v
+        .get("show")
+        .and_then(|x| x.as_bool())
+        .or_else(|| v.get("isPrivate").and_then(|x| x.as_bool()).map(|p| !p));
+    if let Some(s) = explicit_show {
+        group.show = s;
+    }
     if group.id > 0 && v.get("order").is_none() && v.get("orderNum").is_none() {
         return match state
             .storage
-            .rename_book_group(&namespace, group.id, &group.name)
+            .update_book_group_meta(&namespace, group.id, &group.name, explicit_show)
             .await
         {
             Ok(0) => Json(ReturnData::err("分组不存在")).into_response(),
@@ -74,7 +82,7 @@ pub async fn save_book_group(
                 ReturnData::ok_typed(saved.unwrap_or(group)).into_response()
             }
             Err(e) => {
-                tracing::error!("saveBookGroup 重命名失败: {e}");
+                tracing::error!("saveBookGroup 更新失败: {e}");
                 Json(ReturnData::err("保存失败")).into_response()
             }
         };

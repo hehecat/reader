@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Folder, FolderPlus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
+import { Check, Eye, EyeOff, Folder, FolderPlus, Pencil, Plus, Sparkles, Trash2, X } from "lucide-react";
 import * as React from "react";
 import { booksApi } from "@/api/endpoints";
 import type { BookGroupWithCount } from "@/api/types";
@@ -42,6 +42,7 @@ export function GroupManagerSheet({ open, onClose }: GroupManagerSheetProps) {
   const [editingId, setEditingId] = React.useState<number | null>(null);
   const [editDraft, setEditDraft] = React.useState("");
   const [savingId, setSavingId] = React.useState<number | null>(null);
+  const [togglingId, setTogglingId] = React.useState<number | null>(null);
   const [deletingId, setDeletingId] = React.useState<number | null>(null);
 
   React.useEffect(() => {
@@ -113,6 +114,24 @@ export function GroupManagerSheet({ open, onClose }: GroupManagerSheetProps) {
       notify.error(err instanceof Error ? err.message : "重命名分组失败");
     } finally {
       setSavingId(null);
+    }
+  };
+
+  const handleToggleVisibility = async (group: BookGroupWithCount) => {
+    const nextShow = group.show === false;
+    setTogglingId(group.id);
+    try {
+      await booksApi.saveGroup({ id: group.id, name: group.name, show: nextShow });
+      await invalidate();
+      notify.success(
+        nextShow
+          ? `分组「${group.name}」已恢复公开显示`
+          : `分组「${group.name}」已设为私密隐藏`,
+      );
+    } catch (err) {
+      notify.error(err instanceof Error ? err.message : "切换分组可见性失败");
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -267,7 +286,7 @@ export function GroupManagerSheet({ open, onClose }: GroupManagerSheetProps) {
                             <X className="size-3.5" />
                           </IconButton>
                         </div>
-                        <p className="px-0.5 text-[10px] text-ink-muted">
+                        <p className="px-0.5 text-xs text-ink-muted">
                           按 Enter 保存 · Esc 取消
                         </p>
                       </div>
@@ -279,16 +298,55 @@ export function GroupManagerSheet({ open, onClose }: GroupManagerSheetProps) {
                           className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left"
                           title="点击原地重命名"
                         >
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-xl bg-accent-soft/75 text-accent">
-                            <Folder className="size-3.5" />
+                          <span
+                            className={cn(
+                              "flex size-7 shrink-0 items-center justify-center rounded-xl",
+                              group.show === false
+                                ? "bg-subtle text-ink-muted"
+                                : "bg-accent-soft/75 text-accent",
+                            )}
+                          >
+                            {group.show === false ? (
+                              <EyeOff className="size-3.5" />
+                            ) : (
+                              <Folder className="size-3.5" />
+                            )}
                           </span>
                           <span className="truncate text-[13.5px] font-medium text-ink">
                             {group.name}
                           </span>
                           <Badge className="shrink-0">{group.bookCount} 本</Badge>
+                          {group.show === false ? (
+                            <Badge tone="warn" className="shrink-0">
+                              已隐藏
+                            </Badge>
+                          ) : null}
                         </button>
 
                         <div className="flex shrink-0 items-center gap-0.5">
+                          <IconButton
+                            size="sm"
+                            active={group.show === false}
+                            disabled={togglingId === group.id}
+                            aria-label={
+                              group.show === false
+                                ? `取消隐藏 ${group.name}`
+                                : `私密隐藏 ${group.name}`
+                            }
+                            title={
+                              group.show === false
+                                ? "恢复公开显示（在书架顶栏与全部列表中展示）"
+                                : "设为私密隐藏（从书架顶栏与全部列表中彻底隐藏）"
+                            }
+                            onClick={() => void handleToggleVisibility(group)}
+                            className="opacity-80 transition-opacity group-hover:opacity-100"
+                          >
+                            {group.show === false ? (
+                              <EyeOff className="size-3.5" />
+                            ) : (
+                              <Eye className="size-3.5" />
+                            )}
+                          </IconButton>
                           <IconButton
                             size="sm"
                             aria-label={`重命名 ${group.name}`}

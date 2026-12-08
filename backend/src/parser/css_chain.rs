@@ -1396,7 +1396,10 @@ fn extract_attr<'a>(doc: &'a Html, current: &[ElementRef<'a>], attr: &str) -> Ve
                 .filter_map(|n| match n.value() {
                     // 找第一个含该属性的元素（parse_document 包裹 html/body——首个后代是
                     // body 等无属性节点，须跳过；legacy 元素级上下文语义）
-                    scraper::node::Node::Element(e) if e.attr(&attr_l).is_some() => {
+                    scraper::node::Node::Element(e)
+                        if e.attr(&attr_l).is_some()
+                            || (attr_l == "src" && has_lazy_img_src_attr(e)) =>
+                    {
                         ElementRef::wrap(n)
                     }
                     _ => None,
@@ -1456,9 +1459,15 @@ fn extract_attr<'a>(doc: &'a Html, current: &[ElementRef<'a>], attr: &str) -> Ve
                 }
             }
             _ => {
-                // 属性（href/src/content/data-*…）：去空白 + 去重（legado attr 分支）
-                if let Some(v) = el.value().attr(&attr_l) {
-                    let v = v.trim().to_string();
+                // 属性（href/src/content/data-*…）：去空白 + 去重（legado attr 分支）；
+                // `img@src` 为空或命中常见 loading/base64 懒加载占位图时，回退常见懒加载属性
+                let raw = if attr_l == "src" && el.value().name().eq_ignore_ascii_case("img") {
+                    extract_img_src_with_lazy_fallback(el.value())
+                } else {
+                    el.value().attr(&attr_l).map(str::trim)
+                };
+                if let Some(v) = raw {
+                    let v = v.to_string();
                     if !v.is_empty() && !out.contains(&v) {
                         out.push(v);
                     }
@@ -1467,6 +1476,53 @@ fn extract_attr<'a>(doc: &'a Html, current: &[ElementRef<'a>], attr: &str) -> Ve
         }
     }
     out
+}
+
+/// 常见图片懒加载属性（按优先级依次回退）
+const LAZY_IMG_SRC_ATTRS: &[&str] = &[
+    "data-original",
+    "data-src",
+    "_src",
+    "data-lazy-src",
+    "data-echo",
+    "data-url",
+    "original",
+    "lazy-src",
+];
+
+fn has_lazy_img_src_attr(el: &scraper::node::Element) -> bool {
+    el.name().eq_ignore_ascii_case("img")
+        && LAZY_IMG_SRC_ATTRS
+            .iter()
+            .any(|a| el.attr(a).is_some_and(|v| !v.trim().is_empty()))
+}
+
+fn is_lazy_placeholder_src(src: &str) -> bool {
+    let low = src.trim().to_ascii_lowercase();
+    low.starts_with("data:image/gif")
+        || low.starts_with("data:image/svg")
+        || low.contains("loading.")
+        || low.contains("/loading")
+        || low.contains("placeholder")
+        || low.contains("lazy.")
+        || low.contains("blank.gif")
+        || low.contains("grey.gif")
+        || low.contains("spacer.")
+}
+
+fn extract_img_src_with_lazy_fallback(el: &scraper::node::Element) -> Option<&str> {
+    let raw_src = el.attr("src").map(str::trim).filter(|s| !s.is_empty());
+    if let Some(s) = raw_src {
+        if !is_lazy_placeholder_src(s) {
+            return Some(s);
+        }
+    }
+    for attr in LAZY_IMG_SRC_ATTRS {
+        if let Some(v) = el.attr(attr).map(str::trim).filter(|s| !s.is_empty()) {
+            return Some(v);
+        }
+    }
+    raw_src
 }
 
 /// 元素可见文本（jsoup text() 语义 + 块级换行保留）：跳过 script/style 子树，
@@ -2081,6 +2137,36 @@ mod tests {
         assert!(
             html_hits_after >= html_hits_before + 6,
             "同线程 HTML DOM 缓存应连续命中: before={html_hits_before}, after={html_hits_after}"
+        );
+    }
+
+    #[test]
+    fn img_src_falls_back_to_lazy_attrs_when_missing_or_placeholder() {
+        assert_eq!(
+            css_chain("img@src", r#"<div><img data-original="https://a.test/1.jpg"></div>"#),
+            vec!["https://a.test/1.jpg".to_string()]
+        );
+        assert_eq!(
+            css_chain(
+                "img@src",
+                r#"<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" data-src="/cover/2.jpg">"#
+            ),
+            vec!["/cover/2.jpg".to_string()]
+        );
+        assert_eq!(
+            css_chain(
+                "img@src",
+                r#"<img src="/static/loading.gif" data-echo="https://a.test/3.jpg">"#
+            ),
+            vec!["https://a.test/3.jpg".to_string()]
+        );
+        // 真实 src 不应被 data-src 覆盖
+        assert_eq!(
+            css_chain(
+                "img@src",
+                r#"<img src="https://a.test/real.jpg" data-src="https://a.test/other.jpg">"#
+            ),
+            vec!["https://a.test/real.jpg".to_string()]
         );
     }
 }

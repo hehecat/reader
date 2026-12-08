@@ -102,12 +102,12 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(function Inp
         {rightSlot ? <span className="ml-1.5 flex shrink-0 items-center">{rightSlot}</span> : null}
       </div>
       {error ? (
-        <p id={messageId} role="alert" className="flex items-center gap-1 text-[11px] leading-snug text-danger">
+        <p id={messageId} role="alert" className="flex items-center gap-1 text-xs leading-snug text-danger">
           <AlertCircle className="size-3 shrink-0" aria-hidden />
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-[11px] leading-snug text-ink-muted">
+        <p id={messageId} className="text-xs leading-snug text-ink-muted">
           {hint}
         </p>
       ) : null}
@@ -155,11 +155,11 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(fun
         {...props}
       />
       {error ? (
-        <p id={messageId} role="alert" className="text-[11px] leading-snug text-danger">
+        <p id={messageId} role="alert" className="text-xs leading-snug text-danger">
           {error}
         </p>
       ) : hint ? (
-        <p id={messageId} className="text-[11px] leading-snug text-ink-muted">
+        <p id={messageId} className="text-xs leading-snug text-ink-muted">
           {hint}
         </p>
       ) : null}

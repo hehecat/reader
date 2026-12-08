@@ -196,13 +196,51 @@ async fn run_job(
     let Some(source) = source else {
         return Err(anyhow!("书源不存在（origin={}）", book.origin));
     };
-    let toc_url = if book.toc_url.is_empty() {
+    let mut toc_url = if book.toc_url.is_empty() {
         url.to_string()
     } else {
         book.toc_url.clone()
     };
-    let toc =
-        crate::service::book::analyze_toc(ns, &toc_url, &source, 20, Some(&book.name), url).await?;
+    {
+        let mut p = progress.lock().unwrap_or_else(|e| e.into_inner());
+        p.title = format!("{} · 正在获取目录…", book.name);
+    }
+    // 书架记录缺少 toc_url 时（如番茄等接口源 bookUrl != tocUrl），先解析详情拿到真实 toc_url
+    if book.toc_url.is_empty() {
+        if let Ok(info) =
+            crate::service::book::fetch_book_info(ns, url, &source, Some(&book.name)).await
+        {
+            if let Some(resolved_toc) = info.toc_url.filter(|u| !u.is_empty() && u != &toc_url) {
+                toc_url = resolved_toc;
+                let mut patch = serde_json::Map::new();
+                patch.insert("tocUrl".into(), serde_json::Value::String(toc_url.clone()));
+                let _ = storage.patch_book(ns, url, &patch).await;
+            }
+        }
+    }
+    // 优先复用目录缓存，未命中再拉取目录
+    let toc = {
+        let cached_toc = storage
+            .get_toc_cache(ns, &toc_url, crate::api::router::toc_cache_ttl_ms())
+            .await
+            .ok()
+            .flatten()
+            .and_then(|raw| serde_json::from_str::<Vec<crate::model::book_chapter::BookChapter>>(&raw).ok())
+            .filter(|list| !list.is_empty());
+        if let Some(list) = cached_toc {
+            list
+        } else {
+            let fetched =
+                crate::service::book::analyze_toc(ns, &toc_url, &source, 20, Some(&book.name), url)
+                    .await?;
+            if !fetched.is_empty() {
+                if let Ok(json_str) = serde_json::to_string(&fetched) {
+                    let _ = storage.cache_toc(ns, &toc_url, &toc_url, &json_str).await;
+                }
+            }
+            fetched
+        }
+    };
     let chapters: Vec<(String, String)> = toc
         .into_iter()
         .filter(|c| !c.is_volume)
@@ -211,7 +249,13 @@ async fn run_job(
     let chapters = slice_range(chapters, range)?;
     let total = chapters.len();
     if total == 0 {
-        return Ok((book.name, 0, 0));
+        return Err(anyhow!("未获取到有效章节目录，请先打开目录确认书源正常"));
+    }
+    {
+        let mut p = progress.lock().unwrap_or_else(|e| e.into_inner());
+        p.total = total;
+        p.cached = 0;
+        p.title = format!("{} · 准备缓存（共 {} 章）", book.name, total);
     }
 
     let semaphore = std::sync::Arc::new(tokio::sync::Semaphore::new(3));
@@ -225,8 +269,16 @@ async fn run_job(
         let source = source.clone();
         let book_name = book_name.clone();
         let book_url = book_url.clone();
+        let storage = storage.clone();
         handles.push(tokio::spawn(async move {
             let _permit = sem.acquire().await;
+            let idx = crate::util::md5::chapter_url_hash(&ch_url);
+            // 已缓存章节直接跳过网络请求（支持断点续传/快速补齐）
+            if let Ok(Some(existing)) = storage.get_chapter_content(&ns, &book_url, idx).await {
+                if !existing.trim().is_empty() {
+                    return Ok((title, idx, None));
+                }
+            }
             match crate::service::book::analyze_content(
                 &ns,
                 &ch_url,
@@ -238,10 +290,7 @@ async fn run_job(
             )
             .await
             {
-                Ok(content) => {
-                    let idx = crate::util::md5::chapter_url_hash(&ch_url);
-                    Ok((title, idx, content))
-                }
+                Ok(content) => Ok((title, idx, Some(content))),
                 Err(e) => Err(e),
             }
         }));
@@ -255,24 +304,27 @@ async fn run_job(
     for h in handles {
         // 取消检查（逐任务粒度）
         {
-            let mut p = progress.lock().unwrap_or_else(|e| e.into_inner());
+            let p = progress.lock().unwrap_or_else(|e| e.into_inner());
             if p.cancelled {
                 break;
             }
-            p.cached = cached;
-            p.total = total;
-            p.title = book.name.clone();
         }
         match h.await {
-            Ok(Ok((title, idx, content))) => {
-                pending.push((idx, title, content));
-                cached += 1;
-                if pending.len() >= BATCH_SIZE {
-                    let _ = storage
-                        .cache_chapter_contents_batch(&ns, url, &pending)
-                        .await;
-                    pending.clear();
+            Ok(Ok((title, idx, maybe_content))) => {
+                if let Some(content) = maybe_content {
+                    pending.push((idx, title.clone(), content));
+                    if pending.len() >= BATCH_SIZE {
+                        let _ = storage
+                            .cache_chapter_contents_batch(&ns, url, &pending)
+                            .await;
+                        pending.clear();
+                    }
                 }
+                cached += 1;
+                let mut p = progress.lock().unwrap_or_else(|e| e.into_inner());
+                p.cached = cached;
+                p.total = total;
+                p.title = title;
             }
             _ => {
                 // 单章失败不中断整书（进度仍推进）

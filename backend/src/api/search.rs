@@ -847,23 +847,23 @@ async fn record_unfinished_timeouts(
     done: &HashSet<usize>,
     waited_ms: i64,
 ) -> usize {
-    let mut n = 0usize;
+    let mut batch: Vec<(&str, crate::storage::SearchOutcome, i64, i64, i64)> = Vec::new();
     for &idx in dispatched {
         if done.contains(&idx) {
             continue;
         }
         let Some(url) = urls.get(idx) else { continue };
-        let _ = storage
-            .record_search_outcome_state(
-                ns,
-                url,
-                crate::storage::SearchOutcome::Timeout,
-                waited_ms,
-                0,
-                0,
-            )
-            .await;
-        n += 1;
+        batch.push((
+            url.as_str(),
+            crate::storage::SearchOutcome::Timeout,
+            waited_ms,
+            0,
+            0,
+        ));
+    }
+    let n = batch.len();
+    if !batch.is_empty() {
+        let _ = storage.record_search_outcomes_batch(ns, &batch).await;
     }
     n
 }

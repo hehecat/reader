@@ -556,6 +556,57 @@ impl Storage {
         Ok(())
     }
 
+    /// 批量记录搜索结论（单 `BEGIN IMMEDIATE` 事务，避免 SSE 窗口收口时逐源 30+ 次独立提交争抢连接池）
+    pub async fn record_search_outcomes_batch(
+        &self,
+        ns: &str,
+        items: &[(&str, SearchOutcome, i64, i64, i64)],
+    ) -> Result<()> {
+        if items.is_empty() {
+            return Ok(());
+        }
+        let now = chrono::Utc::now().timestamp_millis();
+        let mut tx = self.begin_immediate().await?;
+        for &(source_url, outcome, lat_ms, intro_hits, intro_count) in items {
+            let ok_delta = (outcome == SearchOutcome::Ok) as i64;
+            let timeout_delta = (outcome == SearchOutcome::Timeout) as i64;
+            let consec_inc = (outcome == SearchOutcome::Fail) as i64;
+            let consec_reset = (outcome == SearchOutcome::Ok) as i64;
+            let fail_ts = if outcome == SearchOutcome::Ok { 0 } else { now };
+            sqlx::query(
+                "INSERT INTO source_stats (user_namespace, source_url, attempts, successes, timeouts, lat_sum_ms, intro_hits, intro_count, consec_failures, last_failure_at, updated_at)
+                 VALUES (?1, ?2, 1, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(user_namespace, source_url) DO UPDATE SET
+                    attempts = attempts + 1,
+                    successes = successes + ?3,
+                    timeouts = timeouts + ?4,
+                    lat_sum_ms = lat_sum_ms + ?5,
+                    intro_hits = intro_hits + ?6,
+                    intro_count = intro_count + ?7,
+                    consec_failures = CASE WHEN ?11 = 1 THEN 0
+                                           WHEN ?8 = 1 THEN consec_failures + 1
+                                           ELSE consec_failures END,
+                    last_failure_at = CASE WHEN ?9 > 0 THEN ?9 ELSE last_failure_at END,
+                    updated_at = ?10",
+            )
+            .bind(ns)
+            .bind(source_url)
+            .bind(ok_delta)
+            .bind(timeout_delta)
+            .bind(lat_ms)
+            .bind(intro_hits)
+            .bind(intro_count)
+            .bind(consec_inc)
+            .bind(fail_ts)
+            .bind(now)
+            .bind(consec_reset)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// 兼容布尔入口（`true → Ok`、`false → Fail`）
     pub async fn record_search_outcome(
         &self,

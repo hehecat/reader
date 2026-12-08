@@ -486,6 +486,68 @@ export function BookInspectorSheet({
     }
   };
 
+  const [exportingFormat, setExportingFormat] = React.useState<"txt" | "epub" | null>(null);
+  const exportAbortRef = React.useRef<AbortController | null>(null);
+
+  React.useEffect(() => {
+    if (!open) {
+      exportAbortRef.current?.abort();
+      exportAbortRef.current = null;
+      setExportingFormat(null);
+    }
+  }, [open, effectiveBookUrl]);
+
+  const handleCancelExport = () => {
+    exportAbortRef.current?.abort();
+    exportAbortRef.current = null;
+    setExportingFormat(null);
+    notify.info("已取消导出");
+  };
+
+  const handleExportBook = async (format: "txt" | "epub") => {
+    if (!shelfMatch || exportingFormat) return;
+    const controller = new AbortController();
+    exportAbortRef.current = controller;
+    setExportingFormat(format);
+    try {
+      const url = booksApi.exportBookUrl(shelfMatch.bookUrl, format);
+      const res = await fetch(url, {
+        method: "GET",
+        credentials: "include",
+        signal: controller.signal,
+      });
+      const ct = res.headers.get("content-type") ?? "";
+      if (!res.ok || ct.includes("application/json")) {
+        let msg = `导出 ${format.toUpperCase()} 失败`;
+        try {
+          const data = (await res.json()) as { errorMsg?: string };
+          if (data?.errorMsg) msg = data.errorMsg;
+        } catch {
+          // ignore non-json error body
+        }
+        throw new Error(msg);
+      }
+      const blob = await res.blob();
+      const dlUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = dlUrl;
+      a.download = `${displayName || "book"}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(dlUrl), 10_000);
+      notify.success(`已导出《${displayName}》.${format}`);
+    } catch (err) {
+      if ((err as { name?: string })?.name === "AbortError") return;
+      notify.error(err instanceof Error ? err.message : `导出 ${format.toUpperCase()} 失败`);
+    } finally {
+      if (exportAbortRef.current === controller) {
+        exportAbortRef.current = null;
+        setExportingFormat(null);
+      }
+    }
+  };
+
   const handleDeleteCache = async () => {
     if (!shelfMatch) return;
     setClearingCache(true);
@@ -1502,7 +1564,7 @@ export function BookInspectorSheet({
                           transition={SPRING_SILK}
                         />
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+                      <div className="flex items-center justify-between gap-2 text-xs text-ink-muted">
                         <span className="truncate">
                           {caching || cacheProgress
                             ? cacheProgress?.finished
@@ -1518,6 +1580,45 @@ export function BookInspectorSheet({
                             <span className="text-danger"> · 失败 {cacheProgress.failedCount}</span>
                           ) : null}
                         </span>
+                      </div>
+                    </div>
+                  ) : null}
+
+                  {/* 导出本地电子书（仅在线文字书籍） */}
+                  {!local && shelfMatch && (shelfMatch.type ?? 0) === 0 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+                      <span className="text-xs text-ink-muted">
+                        {exportingFormat
+                          ? `正在打包 ${exportingFormat.toUpperCase()}（优先使用已缓存章节）…`
+                          : "导出电子书（离线备份 / KOReader）"}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {exportingFormat ? (
+                          <Button size="xs" variant="danger" onClick={handleCancelExport}>
+                            <Square className="size-3 fill-current" />
+                            取消导出
+                          </Button>
+                        ) : (
+                          <>
+                            <Button
+                              size="xs"
+                              variant="secondary"
+                              disabled={caching}
+                              onClick={() => void handleExportBook("epub")}
+                            >
+                              <Download className="size-3" />
+                              导出 EPUB
+                            </Button>
+                            <Button
+                              size="xs"
+                              variant="ghost"
+                              disabled={caching}
+                              onClick={() => void handleExportBook("txt")}
+                            >
+                              导出 TXT
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </div>
                   ) : null}

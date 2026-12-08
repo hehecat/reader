@@ -4,7 +4,6 @@ import {
   Ban,
   BookOpen,
   Check,
-  Clock,
   Eye,
   EyeOff,
   FolderOpen,
@@ -30,7 +29,7 @@ import { formatRelativeTime } from "@/lib/format";
 import { useAuthStore } from "@/stores/auth";
 import { notify } from "@/stores/toast";
 import { Button, IconButton } from "@/ui/Button";
-import { Badge, EmptyView, Segmented, Spinner, Switch } from "@/ui/Controls";
+import { Badge, EmptyView, Spinner, Switch } from "@/ui/Controls";
 import { Input } from "@/ui/Input";
 import { AnimatePresence, motion, SPRING_POP, SPRING_SNAPPY, useReducedMotion } from "@/ui/motion";
 import { Sheet } from "@/ui/Sheet";
@@ -348,23 +347,6 @@ function QuotaBar({
   );
 }
 
-function PermChip({ on, icon, label }: { on: boolean; icon: React.ReactNode; label: string }) {
-  return (
-    <span
-      title={`${label}：${on ? "已开启" : "已关闭"}`}
-      className={cn(
-        "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium leading-none",
-        on
-          ? "border-success/20 bg-success-soft text-success"
-          : "border-line bg-subtle/60 text-ink-muted line-through decoration-ink-muted/60",
-      )}
-    >
-      {icon}
-      {label}
-    </span>
-  );
-}
-
 /* ==========================================================================
    Users management
    ========================================================================== */
@@ -635,9 +617,13 @@ export function UsersSection() {
             <h2 className="font-serif text-[17px] font-semibold tracking-tight text-ink">用户管理</h2>
             <Badge>{users.length} 人</Badge>
           </div>
-          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-            管理多用户账号的角色、功能权限与书籍 / 书源配额
-          </p>
+          {users.length > 0 ? (
+            <p className="mt-1 text-xs text-ink-muted tabular-nums">
+              {stats.admins} 位管理员 · 近 7 天活跃 {stats.active7} 人
+              {stats.disabled > 0 ? ` · 已停用 ${stats.disabled}` : ""}
+              {stats.near > 0 ? ` · 近上限 ${stats.near}` : ""}
+            </p>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -661,31 +647,6 @@ export function UsersSection() {
           </Button>
         </div>
       </header>
-
-      {/* Overview stats */}
-      {users.length > 0 ? (
-        <div className="grid grid-cols-2 gap-2.5 tabular-nums sm:grid-cols-4">
-          <StatTile label="账号总数" value={stats.total} icon={<Users className="size-3.5" />} />
-          <StatTile
-            label="管理员"
-            value={stats.admins}
-            icon={<ShieldCheck className="size-3.5" />}
-            tone="accent"
-          />
-          <StatTile
-            label="7 天内活跃"
-            value={stats.active7}
-            icon={<Clock className="size-3.5" />}
-            tone="success"
-          />
-          <StatTile
-            label="已停用 / 近上限"
-            value={`${stats.disabled} / ${stats.near}`}
-            icon={<AlertTriangle className="size-3.5" />}
-            tone={stats.disabled + stats.near > 0 ? "warn" : "default"}
-          />
-        </div>
-      ) : null}
 
       {/* Inline cleanup strip */}
       <AnimatePresence initial={false}>
@@ -735,17 +696,30 @@ export function UsersSection() {
         ) : null}
       </AnimatePresence>
 
-      {/* Filter + search */}
-      {users.length > 0 ? (
+      {/* Filter + search (Progressive Disclosure: hide filter bar when <= 1 user) */}
+      {users.length > 1 ? (
         <div className="flex flex-col gap-2.5 md:flex-row md:items-center md:justify-between">
-          <div className="-mx-1 max-w-full overflow-x-auto px-1 no-scrollbar">
-            <Segmented
-              layoutId="v2-users-filter"
-              size="sm"
-              value={filter}
-              onChange={setFilter}
-              options={filterOptions}
-            />
+          <div className="no-scrollbar flex items-center gap-4 overflow-x-auto text-xs" role="tablist" aria-label="用户筛选">
+            {filterOptions.map((opt) => {
+              const active = filter === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setFilter(opt.value)}
+                  className={cn(
+                    "shrink-0 cursor-pointer pb-1 transition-colors",
+                    active
+                      ? "border-b-2 border-accent font-medium text-ink"
+                      : "text-ink-muted hover:text-ink",
+                  )}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
           {users.length > 4 ? (
             <Input
@@ -792,149 +766,139 @@ export function UsersSection() {
           />
         </div>
       ) : (
-        <div className="divide-y divide-line/70 border-y border-line/70 md:divide-line md:overflow-hidden md:rounded-2xl md:border md:border-line md:bg-elevated">
-          {filteredUsers.map((item) => {
-            const isSelf = item.username === currentUsername;
-            return (
-              <div
-                key={item.username}
-                className={cn(
-                  "group px-0.5 py-3.5 transition-colors hover:bg-subtle/35 md:px-4",
-                  item.disabled && "bg-subtle/25",
-                )}
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <div className="relative shrink-0">
-                      <div
-                        className={cn(
-                          "flex size-10 items-center justify-center rounded-full font-serif text-sm font-semibold uppercase",
-                          item.disabled
-                            ? "bg-subtle text-ink-muted"
-                            : item.isAdmin
-                              ? "bg-accent-soft text-accent ring-2 ring-accent/25"
-                              : "bg-subtle text-ink-secondary",
-                        )}
-                      >
-                        {item.username.slice(0, 1)}
-                      </div>
-                      {item.isAdmin ? (
-                        <span
-                          title="管理员"
-                          className="absolute -right-0.5 -bottom-0.5 flex size-4 items-center justify-center rounded-full bg-accent text-accent-ink ring-2 ring-elevated"
-                        >
-                          <ShieldCheck className="size-2.5" />
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="no-scrollbar overflow-x-auto">
+          <table className="w-full border-collapse text-left tabular-nums">
+            <thead>
+              <tr className="border-b border-line/80 text-[11px] font-medium text-ink-muted">
+                <th className="py-2 pr-2 font-medium">账号</th>
+                <th className="py-2 px-2 font-medium whitespace-nowrap">书架</th>
+                <th className="py-2 px-2 font-medium whitespace-nowrap">书源</th>
+                <th className="hidden py-2 px-2 font-medium whitespace-nowrap sm:table-cell">权限</th>
+                <th className="hidden py-2 px-2 font-medium whitespace-nowrap lg:table-cell">最近登录</th>
+                <th className="py-2 pl-2 text-right font-medium whitespace-nowrap">操作</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line/50">
+              {filteredUsers.map((item) => {
+                const isSelf = item.username === currentUsername;
+                return (
+                  <tr
+                    key={item.username}
+                    className={cn(
+                      "group transition-colors hover:bg-subtle/30",
+                      item.disabled && "opacity-65",
+                    )}
+                  >
+                    <td className="py-3.5 pr-2 align-middle">
+                      <div className="flex items-center gap-1.5">
                         <span
                           className={cn(
-                            "truncate text-sm font-medium",
-                            item.disabled ? "text-ink-muted" : "text-ink",
+                            "max-w-[120px] truncate text-sm font-medium",
+                            item.disabled ? "text-ink-muted line-through" : "text-ink",
                           )}
+                          title={item.username}
                         >
                           {item.username}
                         </span>
-                        {item.isAdmin ? (
-                          <Badge tone="accent">
-                            <ShieldCheck className="size-3" />
-                            管理员
-                          </Badge>
-                        ) : null}
-                        {isSelf ? <Badge tone="success">当前</Badge> : null}
-                        {item.disabled ? (
-                          <Badge tone="danger">
-                            <Ban className="size-3" />
-                            已停用
-                          </Badge>
-                        ) : null}
+                        {item.isAdmin ? <Badge tone="accent">管理员</Badge> : null}
+                        {item.disabled ? <Badge tone="danger">已停用</Badge> : null}
                       </div>
-
-                      <p className="mt-0.5 text-[11px] text-ink-muted tabular-nums">
-                        最近登录 {formatRelativeTime(item.lastLoginAt) || "从未"}
-                        {item.createdAt ? ` · 创建于 ${formatRelativeTime(item.createdAt)}` : ""}
-                      </p>
-
-                      <div className="mt-2.5 grid grid-cols-1 gap-x-5 gap-y-2 sm:max-w-[420px] sm:grid-cols-2">
-                        <QuotaBar
-                          compact
-                          icon={<Library className="size-3" />}
-                          label="书架"
-                          used={item.bookCount}
-                          limit={item.bookLimit}
-                        />
-                        <QuotaBar
-                          compact
-                          icon={<Globe className="size-3" />}
-                          label="书源"
-                          used={item.bookSourceCount}
-                          limit={item.bookSourceLimit}
-                        />
-                      </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-1">
-                        <PermChip on={item.enableBookSource} icon={<BookOpen className="size-3" />} label="书源搜索" />
-                        <PermChip on={item.enableWebdav} icon={<HardDrive className="size-3" />} label="WebDAV" />
-                        <PermChip
-                          on={item.enableLocalStore}
-                          icon={<FolderOpen className="size-3" />}
-                          label="本地书仓"
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1 self-end sm:self-start">
-                    <Button variant="ghost" size="xs" onClick={() => openEdit(item)}>
-                      <Pencil className="size-3" />
-                      编辑
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => {
-                        setResetTarget(item.username);
-                        setNewPassword("");
-                        setConfirmPassword("");
-                      }}
-                    >
-                      <KeyRound className="size-3" />
-                      改密
-                    </Button>
-                    {!isSelf ? (
-                      <ConfirmAction
-                        title={`删除用户 ${item.username}？`}
-                        description="此操作不可撤销，请确认已备份该用户的重要数据。"
-                        consequences={[
-                          `将永久删除该账号及其书架（${item.bookCount} 本）、书源（${item.bookSourceCount} 个）、书签与阅读进度`,
-                          "该用户的登录会话立即失效，无法再登录",
-                          "用户名释放后可被重新注册",
-                        ]}
-                        confirmText={item.username}
-                        confirmLabel="永久删除"
-                        icon={<Trash2 className="size-[18px]" />}
-                        busy={removeMutation.isPending}
-                        onConfirm={() => removeMutation.mutateAsync(item.username)}
-                        trigger={(open) => (
-                          <IconButton
-                            size="sm"
-                            tone="danger"
-                            aria-label={`删除用户 ${item.username}`}
-                            onClick={open}
+                    </td>
+                    <td className="py-3.5 px-2 align-middle font-mono text-[13px] text-ink whitespace-nowrap">
+                      {item.bookCount}
+                      <span className="text-xs text-ink-muted">
+                        /{item.bookLimit > 0 ? item.bookLimit : "∞"}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-2 align-middle font-mono text-[13px] text-ink whitespace-nowrap">
+                      {item.bookSourceCount}
+                      <span className="text-xs text-ink-muted">
+                        /{item.bookSourceLimit > 0 ? item.bookSourceLimit : "∞"}
+                      </span>
+                    </td>
+                    <td className="hidden py-3.5 px-2 align-middle sm:table-cell">
+                      <div className="flex items-center gap-x-2 text-xs whitespace-nowrap">
+                        {[
+                          { label: "书源", on: item.enableBookSource },
+                          { label: "WebDAV", on: item.enableWebdav },
+                          { label: "本地仓", on: item.enableLocalStore },
+                        ].map((perm) => (
+                          <span
+                            key={perm.label}
+                            className={cn(
+                              "inline-flex items-center gap-1",
+                              perm.on ? "text-ink-secondary" : "text-ink-muted/60",
+                            )}
                           >
-                            <Trash2 className="size-3.5" />
-                          </IconButton>
-                        )}
-                      />
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-            );
-          })}
+                            <span
+                              aria-hidden
+                              className={cn(
+                                "size-1.5 rounded-full",
+                                perm.on ? "bg-success" : "bg-ink-muted/35",
+                              )}
+                            />
+                            {perm.label}
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                    <td
+                      className="hidden py-3.5 px-2 align-middle text-xs text-ink-secondary whitespace-nowrap lg:table-cell"
+                      title={item.createdAt ? `创建于 ${formatRelativeTime(item.createdAt)}` : undefined}
+                    >
+                      {formatRelativeTime(item.lastLoginAt) || "从未"}
+                    </td>
+                    <td className="py-3.5 pl-2 text-right align-middle whitespace-nowrap">
+                      <div className="inline-flex items-center justify-end gap-0.5">
+                        <Button variant="ghost" size="xs" onClick={() => openEdit(item)}>
+                          <Pencil className="size-3" />
+                          编辑
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => {
+                            setResetTarget(item.username);
+                            setNewPassword("");
+                            setConfirmPassword("");
+                          }}
+                        >
+                          <KeyRound className="size-3" />
+                          改密
+                        </Button>
+                        {!isSelf ? (
+                          <ConfirmAction
+                            title={`删除用户 ${item.username}？`}
+                            description="此操作不可撤销，请确认已备份该用户的重要数据。"
+                            consequences={[
+                              `将永久删除该账号及其书架（${item.bookCount} 本）、书源（${item.bookSourceCount} 个）、书签与阅读进度`,
+                              "该用户的登录会话立即失效，无法再登录",
+                              "用户名释放后可被重新注册",
+                            ]}
+                            confirmText={item.username}
+                            confirmLabel="永久删除"
+                            icon={<Trash2 className="size-[18px]" />}
+                            busy={removeMutation.isPending}
+                            onConfirm={() => removeMutation.mutateAsync(item.username)}
+                            trigger={(open) => (
+                              <IconButton
+                                size="sm"
+                                tone="danger"
+                                aria-label={`删除用户 ${item.username}`}
+                                onClick={open}
+                              >
+                                <Trash2 className="size-3.5" />
+                              </IconButton>
+                            )}
+                          />
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -1202,39 +1166,6 @@ function FilterCount({ n }: { n: number }) {
     <span className="rounded-full bg-line/70 px-1.5 text-[10px] leading-4 font-semibold text-ink-secondary tabular-nums">
       {n}
     </span>
-  );
-}
-
-function StatTile({
-  label,
-  value,
-  icon,
-  tone = "default",
-}: {
-  label: string;
-  value: React.ReactNode;
-  icon: React.ReactNode;
-  tone?: "default" | "accent" | "success" | "warn";
-}) {
-  return (
-    <div className="rounded-xl border border-line bg-elevated px-3.5 py-2.5">
-      <div
-        className={cn(
-          "flex items-center gap-1.5 text-[11px]",
-          tone === "accent"
-            ? "text-accent"
-            : tone === "success"
-              ? "text-success"
-              : tone === "warn"
-                ? "text-warn"
-                : "text-ink-muted",
-        )}
-      >
-        {icon}
-        {label}
-      </div>
-      <p className="mt-1 font-serif text-lg leading-tight font-semibold text-ink">{value}</p>
-    </div>
   );
 }
 

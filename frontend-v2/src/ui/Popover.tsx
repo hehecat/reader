@@ -193,7 +193,7 @@ export function Popover({
               : null),
           }}
           className={cn(
-            "surface-popover z-[80] min-w-[176px] rounded-2xl p-1.5 text-ink",
+            "surface-popover z-50 min-w-[176px] rounded-2xl p-1.5 text-ink",
             className,
           )}
         >
