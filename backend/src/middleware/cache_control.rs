@@ -23,8 +23,8 @@ use tower::{Layer, Service};
 const CACHE_30D_IMMUTABLE: &str = "public, max-age=2592000, immutable";
 /// /assets 用户资源：30 天（不标 immutable——资源可能被覆盖）
 const CACHE_30D: &str = "public, max-age=2592000";
-/// index.html / SPA 路由：no-cache（每次回源校验，保证发版立即可见）
-const NO_CACHE: &str = "no-cache";
+/// index.html / SPA 路由：禁止缓存（保证发版立即可见，避免跨版本加载旧入口脚本）
+const NO_CACHE: &str = "no-cache, no-store, must-revalidate";
 /// 其他非 hash 前端文件：1 天
 const CACHE_1D: &str = "public, max-age=86400";
 

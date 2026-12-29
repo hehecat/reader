@@ -1407,6 +1407,15 @@ impl Storage {
             .execute(&self.pool)
             .await?;
         } else {
+            if g.order == 0 {
+                let max_order: Option<i64> = sqlx::query_scalar(
+                    "SELECT MAX(order_num) FROM book_groups WHERE user_namespace = ?1 AND id > 0",
+                )
+                .bind(ns)
+                .fetch_one(&self.pool)
+                .await?;
+                g.order = max_order.unwrap_or(0).max(0) + 1;
+            }
             let r = sqlx::query(
                 "INSERT INTO book_groups (name, cover, show, order_num, user_namespace) VALUES (?1, ?2, ?3, ?4, ?5)",
             )
@@ -1420,6 +1429,31 @@ impl Storage {
             g.id = r.last_insert_rowid();
         }
         Ok(g)
+    }
+
+    /// 批量更新自定义分组顺序（单事务原子写入，order_num 从 1 递增）
+    pub async fn reorder_book_groups(&self, ns: &str, ids: &[i64]) -> Result<u64> {
+        let mut tx = self.pool.begin().await?;
+        let mut updated: u64 = 0;
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        let mut order: i64 = 1;
+        for &id in ids {
+            if id <= 0 || !seen.insert(id) {
+                continue;
+            }
+            let r = sqlx::query(
+                "UPDATE book_groups SET order_num = ?1 WHERE id = ?2 AND user_namespace = ?3 AND id > 0",
+            )
+            .bind(order)
+            .bind(id)
+            .bind(ns)
+            .execute(&mut *tx)
+            .await?;
+            updated += r.rows_affected();
+            order += 1;
+        }
+        tx.commit().await?;
+        Ok(updated)
     }
 
     /// 书设分组（兼容单值）

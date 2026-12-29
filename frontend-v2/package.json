@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "lint": "eslint src",
     "typecheck": "tsc --noEmit",
-    "test": "node --test src/features/reader/readerInvariants.test.ts"
+    "test": "node --test src/features/reader/readerInvariants.test.ts src/features/library/shelfGroups.test.ts src/lib/chunkRecovery.test.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.90.0",

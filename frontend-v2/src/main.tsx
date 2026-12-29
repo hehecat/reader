@@ -4,7 +4,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
+import { installVitePreloadErrorHandler } from "./lib/chunkRecovery";
 import "./styles/app.css";
+
+installVitePreloadErrorHandler();
 
 // 清理同源下历史遗留的 Service Worker，杜绝旧壳拦截新构建分包
 if ("serviceWorker" in navigator) {

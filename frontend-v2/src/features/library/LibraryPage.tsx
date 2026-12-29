@@ -32,6 +32,8 @@ import { GroupManagerSheet } from "@/features/library/GroupManagerSheet";
 import { cn } from "@/lib/cn";
 import { buildReaderUrl, cleanChapterTitle, cleanIntro, formatRelativeTime } from "@/lib/format";
 import { notify } from "@/stores/toast";
+import { usePrefsStore } from "@/stores/prefs";
+import { getBookGroupIds, isBookRecentlyAdded, isBookUngrouped } from "./shelfGroups";
 import { BookCover } from "@/ui/BookCover";
 import { Button, IconButton } from "@/ui/Button";
 import { EmptyView, InlineConfirm } from "@/ui/Controls";
@@ -48,7 +50,7 @@ import { Popover, PopoverDivider, PopoverItem } from "@/ui/Popover";
 
 type SortKey = "recent" | "unread" | "title";
 type ViewMode = "grid" | "list";
-type GroupFilter = "all" | "ungrouped" | number;
+type GroupFilter = "all" | "recent" | "ungrouped" | number;
 type InspectorTab = "overview" | "toc" | "sources";
 
 const LAYOUT_KEY = "reader.shelfLayout";
@@ -98,16 +100,11 @@ function isFinished(book: Book): boolean {
   return hasStarted(book) && book.totalChapterNum > 0 && getRemainingChapters(book) === 0 && getUnreadCount(book) === 0;
 }
 
-function isBookInGroup(book: Book, filter: GroupFilter): boolean {
+function isBookInGroup(book: Book, filter: GroupFilter, recentDays = 7): boolean {
   if (filter === "all") return true;
-  const ids =
-    book.groupIds && book.groupIds.length > 0
-      ? book.groupIds
-      : book.group > 0
-        ? [book.group]
-        : [];
-  if (filter === "ungrouped") return ids.length === 0;
-  return ids.includes(filter);
+  if (filter === "recent") return isBookRecentlyAdded(book, recentDays);
+  if (filter === "ungrouped") return isBookUngrouped(book);
+  return getBookGroupIds(book).includes(filter);
 }
 
 function isLocalBook(book: Book): boolean {
@@ -165,6 +162,9 @@ export default function LibraryPage() {
 
   // 过滤掉后端负数系统伪分组，避免与“全部 / 未分组”重复
   const groups = React.useMemo(() => rawGroups.filter((g) => g.id > 0), [rawGroups]);
+  const showRecentGroup = usePrefsStore((s) => s.showRecentGroup);
+  const showUngroupedGroup = usePrefsStore((s) => s.showUngroupedGroup);
+  const recentGroupDays = usePrefsStore((s) => s.recentGroupDays);
 
   /* ---------------- UI State ---------------- */
   const [activeGroup, setActiveGroup] = React.useState<GroupFilter>("all");
@@ -218,6 +218,14 @@ export default function LibraryPage() {
   }, [searchParams, setSearchParams]);
 
   React.useEffect(() => {
+    if (activeGroup === "recent" && !showRecentGroup) {
+      setActiveGroup("all");
+      return;
+    }
+    if (activeGroup === "ungrouped" && !showUngroupedGroup) {
+      setActiveGroup("all");
+      return;
+    }
     if (
       typeof activeGroup === "number" &&
       groups.length > 0 &&
@@ -225,7 +233,7 @@ export default function LibraryPage() {
     ) {
       setActiveGroup("all");
     }
-  }, [activeGroup, groups]);
+  }, [activeGroup, groups, showRecentGroup, showUngroupedGroup]);
 
   // Global drag-and-drop for .txt/.epub
   React.useEffect(() => {
@@ -327,8 +335,13 @@ export default function LibraryPage() {
     });
   }, [shelf, hiddenGroupIds]);
 
+  const recentCount = React.useMemo(
+    () => publicShelf.filter((b) => isBookRecentlyAdded(b, recentGroupDays)).length,
+    [publicShelf, recentGroupDays],
+  );
+
   const ungroupedCount = React.useMemo(
-    () => publicShelf.filter((b) => isBookInGroup(b, "ungrouped")).length,
+    () => publicShelf.filter((b) => isBookUngrouped(b)).length,
     [publicShelf],
   );
 
@@ -352,7 +365,7 @@ export default function LibraryPage() {
   const visibleBooks = React.useMemo(() => {
     const q = trimmedQuery.toLowerCase();
     const filtered = publicShelf.filter((b) => {
-      if (!isBookInGroup(b, activeGroup)) return false;
+      if (!isBookInGroup(b, activeGroup, recentGroupDays)) return false;
       if (!q) return true;
       return (
         b.name.toLowerCase().includes(q) ||
@@ -373,7 +386,7 @@ export default function LibraryPage() {
       }
       return (b.durChapterTime || b.createdAt || 0) - (a.durChapterTime || a.createdAt || 0);
     });
-  }, [publicShelf, activeGroup, trimmedQuery, sortBy]);
+  }, [publicShelf, activeGroup, recentGroupDays, trimmedQuery, sortBy]);
 
   const showHero =
     !shelfLoading &&
@@ -926,6 +939,22 @@ export default function LibraryPage() {
             count={publicShelf.length}
             onClick={() => setActiveGroup("all")}
           />
+          {showRecentGroup ? (
+            <GroupPill
+              active={activeGroup === "recent"}
+              label="新加入"
+              count={recentCount}
+              onClick={() => setActiveGroup("recent")}
+            />
+          ) : null}
+          {showUngroupedGroup ? (
+            <GroupPill
+              active={activeGroup === "ungrouped"}
+              label="未分组"
+              count={ungroupedCount}
+              onClick={() => setActiveGroup("ungrouped")}
+            />
+          ) : null}
           {visibleGroups.map((g) => (
             <GroupPill
               key={g.id}
@@ -935,14 +964,6 @@ export default function LibraryPage() {
               onClick={() => setActiveGroup(g.id)}
             />
           ))}
-          {visibleGroups.length > 0 && ungroupedCount > 0 ? (
-            <GroupPill
-              active={activeGroup === "ungrouped"}
-              label="未分组"
-              count={ungroupedCount}
-              onClick={() => setActiveGroup("ungrouped")}
-            />
-          ) : null}
         </div>
 
         <Button
@@ -1253,6 +1274,8 @@ export default function LibraryPage() {
       <GroupManagerSheet
         open={groupSheetOpen}
         onClose={() => setGroupSheetOpen(false)}
+        recentCount={recentCount}
+        ungroupedCount={ungroupedCount}
       />
     </PageEnter>
   );

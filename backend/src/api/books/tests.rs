@@ -577,3 +577,55 @@ async fn test_moonsource_book_url_index_compat_and_private_group() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[tokio::test]
+async fn reorder_book_groups_persists_order_and_appends_new_groups() {
+    let (app, _storage, dir) = test_app("reorder-groups", false).await;
+
+    let mut ids = Vec::new();
+    for name in ["甲组", "乙组", "丙组"] {
+        let res = post_json(
+            &app,
+            "/reader3/saveBookGroup",
+            json!({ "name": name }),
+            None,
+        )
+        .await;
+        assert_eq!(res["isSuccess"], true);
+        ids.push(res["data"]["id"].as_i64().unwrap());
+    }
+
+    // 重排为 [丙组, 甲组, 乙组]
+    let reorder = post_json(
+        &app,
+        "/reader3/reorderBookGroups",
+        json!({ "ids": [ids[2], ids[0], ids[1]] }),
+        None,
+    )
+    .await;
+    assert_eq!(reorder["isSuccess"], true);
+    assert_eq!(reorder["data"]["updated"], 3);
+
+    // 新建丁组应追加到末尾而非插到队首
+    let g4 = post_json(
+        &app,
+        "/reader3/saveBookGroup",
+        json!({ "name": "丁组" }),
+        None,
+    )
+    .await;
+    assert_eq!(g4["isSuccess"], true);
+
+    let list = get_json(&app, "/reader3/getBookGroups").await;
+    assert_eq!(list["isSuccess"], true);
+    let custom_names: Vec<&str> = list["data"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|g| g["id"].as_i64().unwrap_or(0) > 0)
+        .map(|g| g["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(custom_names, vec!["丙组", "甲组", "乙组", "丁组"]);
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

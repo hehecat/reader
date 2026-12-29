@@ -254,6 +254,10 @@ pub fn router(config: crate::AppConfig, storage: Storage) -> axum::Router {
             get(books::get_book_groups).post(books::get_book_groups),
         )
         .route("/reader3/saveBookGroup", post(books::save_book_group))
+        .route(
+            "/reader3/reorderBookGroups",
+            post(books::reorder_book_groups),
+        )
         .route("/reader3/deleteBookGroup", post(books::delete_book_group))
         .route("/reader3/saveBookGroupId", post(books::save_book_group_id))
         .route(

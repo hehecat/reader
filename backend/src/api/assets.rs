@@ -207,6 +207,13 @@ pub async fn fallback_handler(
     let rel = path.trim_start_matches('/');
     let is_root_or_html = rel.is_empty() || rel == "index.html" || rel.ends_with("/index.html");
     let no_cache_file = is_root_or_html || rel == "sw.js" || rel == "manifest.webmanifest";
+    let asset_cache = if no_cache_file {
+        StaticCachePolicy::NoStore
+    } else if rel.starts_with("static/") || rel.starts_with("fonts/") {
+        StaticCachePolicy::Immutable
+    } else {
+        StaticCachePolicy::Short
+    };
     let is_asset_request = is_static_asset_path(rel);
 
     let web_root = std::path::PathBuf::from(&state.storage.config.web_root);
@@ -218,7 +225,7 @@ pub async fn fallback_handler(
         if let (Ok(file_abs), Ok(root_abs)) = (file.canonicalize(), web_root.canonicalize()) {
             if file_abs.starts_with(&root_abs) && file_abs.is_file() {
                 if let Ok(bytes) = tokio::fs::read(&file_abs).await {
-                    return build_static_response(bytes.into(), mime_for(&file_abs), no_cache_file);
+                    return build_static_response(bytes.into(), mime_for(&file_abs), asset_cache);
                 }
             }
         }
@@ -227,18 +234,22 @@ pub async fn fallback_handler(
             return StatusCode::NOT_FOUND.into_response();
         }
         if let Ok(bytes) = tokio::fs::read(web_root.join("index.html")).await {
-            return build_static_response(bytes.into(), "text/html; charset=utf-8", true);
+            return build_static_response(
+                bytes.into(),
+                "text/html; charset=utf-8",
+                StaticCachePolicy::NoStore,
+            );
         }
     }
 
     if let Some((bytes, mime)) = crate::web_assets::get_exact(rel) {
-        return build_static_response(bytes.into(), mime, no_cache_file);
+        return build_static_response(bytes.into(), mime, asset_cache);
     }
     if is_asset_request {
         return StatusCode::NOT_FOUND.into_response();
     }
     if let Some((bytes, mime)) = crate::web_assets::index_html() {
-        return build_static_response(bytes.into(), mime, true);
+        return build_static_response(bytes.into(), mime, StaticCachePolicy::NoStore);
     }
     StatusCode::NOT_FOUND.into_response()
 }
@@ -255,15 +266,26 @@ fn is_static_asset_path(rel: &str) -> bool {
     last_segment.contains('.') && !last_segment.ends_with(".html")
 }
 
-fn build_static_response(body: Body, mime: &str, no_cache: bool) -> Response {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StaticCachePolicy {
+    NoStore,
+    Immutable,
+    Short,
+}
+
+fn build_static_response(body: Body, mime: &str, policy: StaticCachePolicy) -> Response {
     let mut b = Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, mime);
-    b = if no_cache {
-        b.header(header::CACHE_CONTROL, "no-cache")
-            .header("Surrogate-Control", "no-store")
-    } else {
-        b.header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+    b = match policy {
+        StaticCachePolicy::NoStore => b
+            .header(header::CACHE_CONTROL, "no-cache, no-store, must-revalidate")
+            .header(header::PRAGMA, "no-cache")
+            .header("Surrogate-Control", "no-store"),
+        StaticCachePolicy::Immutable => {
+            b.header(header::CACHE_CONTROL, "public, max-age=31536000, immutable")
+        }
+        StaticCachePolicy::Short => b.header(header::CACHE_CONTROL, "public, max-age=86400"),
     };
     b.body(body)
         .unwrap_or_else(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())
@@ -470,5 +492,40 @@ mod tests {
         assert!(!is_static_asset_path("reader"));
         assert!(!is_static_asset_path("sources"));
         assert!(!is_static_asset_path("index.html"));
+    }
+
+    #[test]
+    fn build_static_response_sets_strict_cache_headers() {
+        let html = build_static_response(
+            Body::from("<html></html>"),
+            "text/html; charset=utf-8",
+            StaticCachePolicy::NoStore,
+        );
+        assert_eq!(
+            html.headers().get(header::CACHE_CONTROL).unwrap(),
+            "no-cache, no-store, must-revalidate"
+        );
+        assert_eq!(html.headers().get(header::PRAGMA).unwrap(), "no-cache");
+        assert_eq!(html.headers().get("Surrogate-Control").unwrap(), "no-store");
+
+        let chunk = build_static_response(
+            Body::from("console.log(1)"),
+            "application/javascript; charset=utf-8",
+            StaticCachePolicy::Immutable,
+        );
+        assert_eq!(
+            chunk.headers().get(header::CACHE_CONTROL).unwrap(),
+            "public, max-age=31536000, immutable"
+        );
+
+        let icon = build_static_response(
+            Body::from("<svg/>"),
+            "image/svg+xml",
+            StaticCachePolicy::Short,
+        );
+        assert_eq!(
+            icon.headers().get(header::CACHE_CONTROL).unwrap(),
+            "public, max-age=86400"
+        );
     }
 }

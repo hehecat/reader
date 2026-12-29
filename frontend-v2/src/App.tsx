@@ -1,20 +1,22 @@
-import { Suspense, lazy } from "react";
+import { Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { lazyWithRetry } from "@/lib/chunkRecovery";
 import { AppShell } from "@/shell/AppShell";
 import { AuthGate, GuestGate } from "@/shell/AuthGate";
+import { AppErrorBoundary } from "@/ui/AppErrorBoundary";
 import { Toaster } from "@/ui/Toaster";
 
-const LoginPage = lazy(() => import("@/features/auth/LoginPage"));
-const LibraryPage = lazy(() => import("@/features/library/LibraryPage"));
-const DiscoverPage = lazy(() => import("@/features/discover/DiscoverPage"));
-const ExplorePage = lazy(() => import("@/features/discover/ExplorePage"));
-const ReaderPage = lazy(() => import("@/features/reader/ReaderPage"));
-const StudioLayout = lazy(() => import("@/features/studio/StudioLayout"));
-const SourcesWorkspace = lazy(() => import("@/features/studio/SourcesWorkspace"));
-const WorkbenchPage = lazy(() => import("@/features/studio/WorkbenchPage"));
-const PurifyWorkspace = lazy(() => import("@/features/studio/PurifyWorkspace"));
-const SettingsPage = lazy(() => import("@/features/settings/SettingsPage"));
-const MePage = lazy(() => import("@/features/me/MePage"));
+const LoginPage = lazyWithRetry(() => import("@/features/auth/LoginPage"));
+const LibraryPage = lazyWithRetry(() => import("@/features/library/LibraryPage"));
+const DiscoverPage = lazyWithRetry(() => import("@/features/discover/DiscoverPage"));
+const ExplorePage = lazyWithRetry(() => import("@/features/discover/ExplorePage"));
+const ReaderPage = lazyWithRetry(() => import("@/features/reader/ReaderPage"));
+const StudioLayout = lazyWithRetry(() => import("@/features/studio/StudioLayout"));
+const SourcesWorkspace = lazyWithRetry(() => import("@/features/studio/SourcesWorkspace"));
+const WorkbenchPage = lazyWithRetry(() => import("@/features/studio/WorkbenchPage"));
+const PurifyWorkspace = lazyWithRetry(() => import("@/features/studio/PurifyWorkspace"));
+const SettingsPage = lazyWithRetry(() => import("@/features/settings/SettingsPage"));
+const MePage = lazyWithRetry(() => import("@/features/me/MePage"));
 
 function PageLoader() {
   return (
@@ -26,7 +28,7 @@ function PageLoader() {
 
 export default function App() {
   return (
-    <>
+    <AppErrorBoundary>
       <Suspense fallback={<PageLoader />}>
         <Routes>
           <Route
@@ -75,6 +77,6 @@ export default function App() {
         </Routes>
       </Suspense>
       <Toaster />
-    </>
+    </AppErrorBoundary>
   );
 }

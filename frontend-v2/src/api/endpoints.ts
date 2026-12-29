@@ -155,6 +155,8 @@ export const booksApi = {
   getGroups: () => apiGet<BookGroupWithCount[]>("/reader3/getBookGroups"),
   saveGroup: (group: Partial<BookGroup> & { name: string; isPrivate?: boolean }) =>
     apiPost<BookGroup>("/reader3/saveBookGroup", group),
+  reorderGroups: (ids: number[]) =>
+    apiPost<{ updated: number }>("/reader3/reorderBookGroups", { ids }),
   exportBookUrl: (bookUrl: string, format: "txt" | "epub") =>
     buildUrl("/reader3/exportBook", { url: bookUrl, format }, true),
   deleteGroup: (id: number) => apiPost<string>("/reader3/deleteBookGroup", { id }),

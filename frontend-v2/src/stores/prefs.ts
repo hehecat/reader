@@ -35,6 +35,9 @@ export interface PrefsState {
   ttsRate: number;
   ttsAutoNext: boolean;
   showParagraphComments: boolean;
+  showRecentGroup: boolean;
+  showUngroupedGroup: boolean;
+  recentGroupDays: number;
 
   setTheme: (theme: PaperTheme) => void;
   setFontFamily: (font: ReaderFont) => void;
@@ -57,6 +60,9 @@ export interface PrefsState {
   setTtsRate: (rate: number) => void;
   setTtsAutoNext: (v: boolean) => void;
   setShowParagraphComments: (v: boolean) => void;
+  setShowRecentGroup: (v: boolean) => void;
+  setShowUngroupedGroup: (v: boolean) => void;
+  setRecentGroupDays: (days: number) => void;
   resetTypography: () => void;
 }
 
@@ -86,6 +92,9 @@ export const usePrefsStore = create<PrefsState>()(
       ttsRate: 1.0,
       ttsAutoNext: true,
       showParagraphComments: true,
+      showRecentGroup: true,
+      showUngroupedGroup: true,
+      recentGroupDays: 7,
 
       setTheme: (theme) => set({ theme }),
       setFontFamily: (fontFamily) => set({ fontFamily }),
@@ -116,6 +125,12 @@ export const usePrefsStore = create<PrefsState>()(
       setTtsRate: (rate) => set({ ttsRate: Math.min(2.0, Math.max(0.6, Math.round(rate * 10) / 10)) }),
       setTtsAutoNext: (ttsAutoNext) => set({ ttsAutoNext }),
       setShowParagraphComments: (showParagraphComments) => set({ showParagraphComments }),
+      setShowRecentGroup: (showRecentGroup) => set({ showRecentGroup }),
+      setShowUngroupedGroup: (showUngroupedGroup) => set({ showUngroupedGroup }),
+      setRecentGroupDays: (days) =>
+        set({
+          recentGroupDays: Math.min(365, Math.max(1, Math.round(days))),
+        }),
       resetTypography: () => set({ ...TYPOGRAPHY_DEFAULTS }),
     }),
     {

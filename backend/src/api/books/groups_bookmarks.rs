@@ -96,6 +96,46 @@ pub async fn save_book_group(
     }
 }
 
+/// POST `/reader3/reorderBookGroups`：按传入分组 ID 列表原子更新自定义分组顺序
+pub async fn reorder_book_groups(
+    State(state): State<AppState>,
+    Query(params): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+    body: Option<axum::body::Bytes>,
+) -> Json<ReturnData> {
+    let namespace = match resolve_namespace(&state, &params, &headers).await {
+        Ok(ns) => ns,
+        Err(ret) => return Json(ret),
+    };
+    let Some(body) = body else {
+        return Json(ReturnData::err("参数错误"));
+    };
+    let v: Value = match serde_json::from_slice(&body) {
+        Ok(v) => v,
+        Err(_) => return Json(ReturnData::err("参数错误")),
+    };
+    let ids: Vec<i64> = v
+        .get("ids")
+        .and_then(|x| x.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_i64())
+                .filter(|&id| id > 0)
+                .collect()
+        })
+        .unwrap_or_default();
+    if ids.is_empty() {
+        return Json(ReturnData::err("参数错误"));
+    }
+    match state.storage.reorder_book_groups(&namespace, &ids).await {
+        Ok(updated) => Json(ReturnData::ok(json!({ "updated": updated }))),
+        Err(e) => {
+            tracing::error!("reorderBookGroups 失败: {e}");
+            Json(ReturnData::err("保存顺序失败"))
+        }
+    }
+}
+
 /// POST `/reader3/deleteBookGroup`：删除书架分组（JSON Body 优先，Query 兜底）
 pub async fn delete_book_group(
     State(state): State<AppState>,
